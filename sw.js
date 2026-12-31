@@ -1,5 +1,5 @@
 // Keeps the app itself on the phone so it opens fast. Prices always come from the network.
-const V = 'scanner-3';
+const V = 'scanner-4';
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(['./', 'app.js', 'check.js', 'page.js', 'sell.js', 'match.js', 'cards.json', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'ocr/tesseract.min.js'])).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V && x.startsWith('scanner-')).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

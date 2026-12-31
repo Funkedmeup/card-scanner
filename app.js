@@ -71,15 +71,10 @@ function strip(src, [x, y, w, h], tall) { // cut, enlarge, grey, stretch contras
   const f = 255 / Math.max(30, hi - lo); for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.max(0, Math.min(255, (d[i] - lo) * f));
   q.putImageData(im, 0, 0); return c;
 }
-async function read(src, [x, y, w, h], psm) {
-  const r = await getReader(), t = async (box, tall, mode, only = '') => { await r.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: only }); return (await r.recognize(strip(src, box, tall))).data.text; };
-  if (psm === 'photo') { const a = await t([x, y, w, h], Math.min(2200, h * 2), '11'); return Match.rank(a, a); }
-  const at = (l, tp, r2, b) => [x + w * l, y + h * tp, w * (r2 - l), h * (b - tp)];
-  const top = await t(at(.03, .015, .86, .125), 170, '6');
-  let foot = await t(at(.02, .9, .5, 1), 200, '6') + '\n' + await t(at(.5, .9, .98, 1), 200, '6'), m = Match.rank(top, foot);
-  if (!m.sure) { foot += '\n' + await t(at(.02, .87, .98, 1), 300, '11'); m = Match.rank(top, foot); }
-  if (!m.sure) { for (const l of [.02, .5]) foot += '\n' + await t(at(l, .9, l + .48, 1), 200, '7', '0123456789/'); m = Match.rank(top, foot); }
-  return m;
+async function read(src, box, how) {
+  const r = await getReader(); if (how !== 'photo') return readBox(r, src, box);
+  await r.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: '' });
+  const a = (await r.recognize(strip(src, box, Math.min(2200, box[3] * 2)))).data.text; return Match.rank(a, a);
 }
 async function scan(src, box, mode) { // mode: 'auto' keeps trying quietly, 'tap' and 'photo' always answer
   if (busy) return; busy = true; const my = ++job;

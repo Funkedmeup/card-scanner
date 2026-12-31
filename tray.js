@@ -73,7 +73,13 @@ function keepAll(paid) {
 $('trBuy').onclick = () => keepAll(true); $('trSave').onclick = () => keepAll(false);
 /* Wipes the tray in one tap, ready for the next trade. My cards isn't touched, and Undo brings it back. */
 const reset = () => { const n = many(); if (!n) return; undoable(`${cards(n)} cleared`, () => { tray = []; }); fresh(); };
-$('reset').onclick = reset; $('trClear').onclick = () => { reset(); show(null); };
+$('reset').onclick = reset;
+/* Empties My cards. Asks for a second tap, because what was paid goes too. */
+let calmT; const calm = () => { clearTimeout(calmT); $('wipe').className = ''; $('wipe').textContent = 'Reset all'; };
+$('wipe').onclick = () => {
+  const n = saved.reduce((s, c) => s + (c.qty || 1), 0); if ($('wipe').className !== 'sure') { $('wipe').className = 'sure'; $('wipe').textContent = `Tap again to delete ${cards(n)}`; calmT = setTimeout(calm, 5000); return; }
+  calm(); undoable(`${cards(n)} deleted`, () => { saved = []; }); show(null);
+}; $('trClear').onclick = () => { reset(); show(null); };
 $('trShare').onclick = async () => {
   const lines = tray.map(c => { const v = each(c), o = offer(c), q = c.qty || 1, k = c.grade ? Grade.name(c.grade) : c.kinds?.length > 1 ? c.kinds[c.kind].label : ''; return `${q > 1 ? q + ' × ' : ''}${[c.name, fullNo(c), k].filter(Boolean).join(' ')}: ${v == null ? 'no price' : `${plainMoney(o * q)} (market ${plainMoney(v * q)})`}`; });
   const text = [`${pct === DAVE ? 'Dave’s Price (75%)' : `Offer at ${pct}% of market`}: ${plainMoney(total(pct))} ${code1()} for ${cards(many())}`, '', ...lines, '', `Market prices checked ${new Date().toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}.`].join('\n');

@@ -17,7 +17,7 @@ Open it at https://funkedmeup.github.io/card-scanner/
 
 **Graded prices** come from [PokeInvest](https://www.pokeinvest.io) when you add your own free key on a graded card's page. The key stays on the phone and is sent only to PokeInvest. Without a key, type the price in.
 
-**Reset** empties the tray in one tap, with Undo. My cards isn't touched.
+**Reset** empties the tray in one tap, with Undo. My cards isn't touched. **Reset all** in My cards empties that list, after a second tap, also with Undo.
 
 **Trade value** totals the tray at 70%, 75% (Dave's Price), 80% and 90% of market, or any other percent, and can save the cards with what you paid.
 

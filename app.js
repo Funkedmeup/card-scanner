@@ -273,7 +273,7 @@ function rows(msg) {
   $('rows').replaceChildren(...saved.map(c => { const li = el('li'), b = el('button'), k = val(c); b.append(pic(c), el('strong', k ? money(k.value, k.unit) : 'No price'), c.name, el('span', [c.set, c.num].filter(Boolean).join(' '))); const tag = [c.grade ? Grade.name(c.grade) : k?.label === 'Normal' ? '' : c.kinds?.[c.kind]?.label, c.qty > 1 && '× ' + c.qty].filter(Boolean).join(' '); if (tag) b.append(el('span', tag));
     b.onclick = () => { guesses = []; openCard(c, 'list'); }; li.append(b); return li; }));
   const top = saved.filter(val).sort((a, b) => conv(val(b).value, val(b).unit)[0] - conv(val(a).value, val(a).unit)[0]).slice(0, 3); $('fan').replaceChildren(...top.reverse().map(pic));
-  $('none').hidden = !!saved.length; $('rows').hidden = $('all').hidden = $('csv').hidden = !saved.length;
+  $('none').hidden = !!saved.length; $('rows').hidden = $('wipe').hidden = $('all').hidden = $('csv').hidden = !saved.length;
 }
 $('all').onclick = async () => { $('all').disabled = true; getRates(); let n = 0, bad = 0; for (const c of [...saved]) { rows(`Checking ${++n} of ${saved.length}…`); try { await priceInto(c, true); } catch { bad++; } } $('all').disabled = false; rows(bad ? `${bad} couldn’t be refreshed. Those show the last price.` : ''); };
 $('csv').onclick = async () => {
@@ -290,7 +290,7 @@ $('open').onclick = startCam;
 $('torch').onclick = async () => { const on = $('torch').getAttribute('aria-pressed') !== 'true'; try { await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] }); $('torch').setAttribute('aria-pressed', on); } catch { $('torch').hidden = true; } };
 document.querySelectorAll('.pick').forEach(b => b.onclick = () => $('file').click());
 document.querySelectorAll('.toFind').forEach(b => b.onclick = find);
-document.querySelectorAll('.toList').forEach(b => b.onclick = () => { getRates(); rows(); show('list'); });
+document.querySelectorAll('.toList').forEach(b => b.onclick = () => { getRates(); calm(); rows(); show('list'); });
 document.querySelectorAll('.back').forEach(b => b.onclick = () => show(null));
 $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const u = URL.createObjectURL(f), i = new Image(); i.onload = () => readPhoto(i).finally(() => URL.revokeObjectURL(u)); i.onerror = () => { URL.revokeObjectURL(u); show('find'); findView('Couldn’t open that photo', 'Try another photo, or search for the card.'); }; i.src = u; };
 base(); hint(IDLE); startCam(); getRates(); addEventListener('load', () => { drawTray(); catchUp(); }); addEventListener('online', () => catchUp());

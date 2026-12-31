@@ -91,7 +91,7 @@ $('trShare').onclick = async () => {
 let piKey = mem.get('pikey', ''); const graded = new Map(); // answers this session, by product
 const same = (a, b) => { const w = s => String(s).toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean).sort().join(' '); return w(a) === w(b); };
 /* Looks up what this grade sells for. Returns a message when there is no price. */
-async function gradedInto(c, again) {
+async function gradedInto(c, again) { // needs the card's TCGplayer number, which comes with its market price
   const name = Grade.name(c.grade), pid = c.kinds?.[c.kind]?.pid ?? null; if (c.own) return ''; if (!piKey) return `No price for ${name} yet. Type one below, or turn on automatic graded prices.`; if (!pid) { c.gp = null; return `No graded sales are linked to this card. Check eBay sold, then type a price.`; }
   let d = !again && graded.get(pid); if (!d) { const r = await fetch('https://www.pokeinvest.io/api/prices/' + encodeURIComponent(pid), { headers: { 'X-API-Key': piKey } }).catch(() => null); if (!r?.ok) return r?.status === 401 ? 'PokeInvest didn’t accept your key. Check it below.' : r?.status === 429 ? 'You’ve used this month’s free graded lookups.' : r?.status === 404 ? `No ${name} sales found for this card.` : 'Couldn’t reach the graded price feed.'; d = await r.json(); graded.set(pid, d); }
   const g = (d.graded || []).find(x => x.grader === c.grade.by && same(x.grade, c.grade.score)); if (!good(g?.median_usd)) { c.gp = null; return `No recent ${name} sales for this card. Check eBay sold, then type a price.`; }
@@ -105,4 +105,5 @@ const regrade = g => { card.grade = g; card.gp = card.own = null; if (!g) delete
 $('gradeBy').onchange = () => { const v = $('gradeBy').value; regrade(v ? { by: v, score: '' } : null); };
 $('gradeNo').onchange = () => regrade({ ...card.grade, score: $('gradeNo').value });
 $('own').oninput = () => { const v = amount($('own').value); card.own = valid(v) && v > 0 ? { value: v, unit: code1() } : null; keep(card); draw(); };
-$('keySave').onclick = () => { piKey = $('piKey').value.trim(); mem.set('pikey', piKey); graded.clear(); price(); };
+$('whyDo').onclick = () => { $('keyBox').open = true; $('keyBox').scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+$('keySave').onclick = () => { piKey = $('piKey').value.trim(); mem.set('pikey', piKey); graded.clear(); $('piKey').blur(); $('result').scrollTop = 0; price(); if (piKey) for (const c of tray) if (c !== card && c.grade?.score && !kindNow(c)) fill(c); };

@@ -229,6 +229,7 @@ async function price(again) {
 // Card picture: the clean one, or your own scan when there is none.
 function face(c, u) { const i = $('art'); if (i.dataset.u === u) return; i.dataset.u = u; i.hidden = false; i.onerror = () => { i.onerror = null; const p = shots.get(c.id); if (p) i.src = p.toDataURL('image/jpeg', .85); else i.hidden = true; }; i.src = u + '/high.webp'; }
 const when = d => new Date(d).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const ebaySold = c => 'https://www.ebay.ca/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=' + encodeURIComponent(`${c.name} ${fullNo(c)} ${c.grade ? Grade.name(c.grade) : c.set}`);
 function draw(msg = '', wait = false) {
   const c = card, k = kindNow(c), inTray = tray.includes(c), mineToo = saved.includes(c) || saved.some(x => x.uid === c.uid);
   $('name').textContent = c.name; $('meta').textContent = [c.set, fullNo(c), c.rarity].filter(Boolean).join(' · '); $('slab').hidden = !c.grade; $('slab').textContent = c.grade ? c.grade.score ? Grade.name(c.grade) : c.grade.by + ' grade?' : '';
@@ -236,12 +237,14 @@ function draw(msg = '', wait = false) {
   $('kinds').replaceChildren(...((c.kinds?.length || 0) > 1 ? c.kinds.map((x, i) => { const b = el('button', x.label); if (!c.grade) b.append(el('span', money(x.value, x.unit))); b.setAttribute('aria-pressed', i === c.kind); b.onclick = () => { c.kind = i; if (!c.grade) c.own = null; keep(c); draw(); if (c.grade?.score) price(); }; return b; }) : []));
   $('which').hidden = !((c.kinds?.length || 0) > 1);
   $('price').hidden = !k && wait; $('price').textContent = k ? money(k.value, k.unit) : 'No price yet'; $('price').className = !k ? 'nil' : $('price').textContent.length > 7 ? 'long' : ''; $('cur').hidden = !k;
+  const u = c.grade && !c.own ? c.kinds?.[c.kind] : null, stuck = !!c.grade && !k && !wait; $('raw').hidden = !u; $('raw').textContent = u ? `Ungraded ${money(u.value, u.unit)} ${conv(1, u.unit)[1]}` : '';
+  $('why').hidden = !stuck; if (stuck) { $('whyText').textContent = !c.grade.score ? 'Pick the grade below to look up its price.' : !piKey ? `${Grade.name(c.grade)} prices are off until you add a free key. It takes about a minute, once.` : msg; $('whyDo').hidden = !c.grade.score || (!!piKey && !/key/.test(msg)); $('whyDo').textContent = piKey ? 'Check my key' : 'Turn on graded prices'; $('whyEbay').href = ebaySold(c); msg = ''; }
   $('basis').textContent = k?.own ? 'The price you typed in.' : k?.detail ? k.detail : k ? [c.kinds.length === 1 ? k.label : '', k.from + (k.exact ? ' market price' : ' middle listing'), k.low && 'lowest listing ' + money(k.low, k.unit)].filter(Boolean).join(' · ') : '';
   $('note').textContent = [k?.at && 'Price updated ' + when(k.at) + '.', k && !rates && cur === 'CAD' ? 'No exchange rate yet, so this isn’t in CAD.' : '', msg].filter(Boolean).join(' ');
   $('wait').hidden = !wait; $('compare').disabled = $('list1').disabled = wait; $('credit').hidden = k?.from !== 'PokeInvest'; drawGrade(); drawDeal(); $('refresh').disabled = wait; $('save').hidden = inTray; $('drop').hidden = !inTray; $('save').setAttribute('aria-pressed', mineToo); $('save').lastElementChild.textContent = mineToo ? 'Saved' : 'Save'; $('qtyRow').hidden = !(inTray || mineToo); $('qty').textContent = c.qty || 1;
   $('cur').firstElementChild.textContent = (k?.own ? 'Price in ' : 'Market price in ') + (k ? conv(1, k.unit)[1] : cur); $('cur').setAttribute('aria-label', `Market price in ${cur}. Switch to ${cur === 'CAD' ? 'USD' : 'CAD'}`); $('next').textContent = from === 'list' ? 'Back to My cards' : from === 'trade' ? 'Back to trade value' : 'Back to scanning'; $('toTray').hidden = inTray || from === 'list'; $('next').className = $('toTray').hidden ? 'main wide' : 'alt wide';
   const a = (t, u) => { const e = el('a', t); e.href = u; e.target = '_blank'; e.rel = 'noopener'; return e; };
-  $('links').replaceChildren(a('eBay sold', 'https://www.ebay.ca/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=' + encodeURIComponent(`${c.name} ${c.num}${c.total && /^\d/.test(c.num) ? '/' + c.total : ''} ${c.grade ? Grade.name(c.grade) : c.set}`)), a('TCGplayer', 'https://www.tcgplayer.com/search/pokemon/product?q=' + encodeURIComponent(c.name + ' ' + c.set)));
+  $('links').replaceChildren(a('eBay sold', ebaySold(c)), a('TCGplayer', 'https://www.tcgplayer.com/search/pokemon/product?q=' + encodeURIComponent(c.name + ' ' + c.set)));
 }
 /* Saves any change to a card, whether it is in the tray, in My cards, or neither. */
 const keep = c => { if (tray.includes(c)) { mem.set('tray', tray); drawTray(); if (!$('trade').hidden) drawTrade(); } const i = saved.findIndex(x => x.uid === c.uid); if (i >= 0) { saved[i] = c; mem.set('cards', saved); } };

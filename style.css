@@ -105,7 +105,11 @@ summary{min-height:52px;display:flex;align-items:center;justify-content:space-be
 #slab{display:inline-block;margin-top:8px;background:#fff;color:#071226;font-weight:700;border-radius:6px;padding:3px 10px}
 .step{display:flex;align-items:center;gap:2px;background:var(--field);border-radius:14px}.panel .step{background:var(--bg)}.step button{width:44px;padding:0;font-size:22px;font-weight:500}.step span{min-width:26px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
 .grades{display:flex;gap:10px;justify-content:flex-end;width:62%}.fact .grades select{width:auto}
-#keyBox{padding:0 16px}#keyBox[open]{padding-bottom:16px}#keyBox small{color:var(--soft);font-size:15px;margin-left:6px}.keyline{display:grid;grid-template-columns:1fr auto;gap:8px}.keyline input{margin:0!important}.about a,#trCredit a{color:inherit}
+#keyBox{padding:0 16px}#keyBox[open]{padding-bottom:16px}#keyBox small{color:var(--soft);font-size:15px;margin-left:6px}.keyline.fld{display:grid;grid-template-columns:1fr auto;gap:8px}.keyline input{margin:0!important}.about a,#trCredit a{color:inherit}
+
+#raw{margin-top:10px;font-size:15px;color:#c4d6f0}
+#why{display:grid;gap:10px;margin-top:20px}#why a{display:grid;place-items:center;min-height:50px;border-radius:14px;color:var(--ink);font-weight:600;text-decoration:none}
+.fact[hidden]+.fact{border-top:0}
 
 /* Trade value */
 #trWorth{font-size:clamp(44px,14vw,64px);font-weight:700;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:12px 0 4px}

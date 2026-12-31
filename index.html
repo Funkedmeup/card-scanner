@@ -25,8 +25,9 @@
 <input type="file" id="file" accept="image/*" hidden>
 <div id="veil" hidden></div>
 <section class="sheet" id="result" hidden aria-label="Card price">
-  <header class="hero"><div class="foil"><img id="art" alt=""></div><div><h2 id="name"></h2><p id="slab" hidden></p><p id="meta"></p><div aria-live="polite"><p id="price"></p></div><button id="cur"><span></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3.500 7.500 7 11M3.500 7.500H17M17 13l3.500 3.500L17 20M20.500 16.500H7"/></svg></button></div></header>
+  <header class="hero"><div class="foil"><img id="art" alt=""></div><div><h2 id="name"></h2><p id="slab" hidden></p><p id="meta"></p><div aria-live="polite"><p id="price"></p></div><p id="raw" hidden></p><button id="cur"><span></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3.500 7.500 7 11M3.500 7.500H17M17 13l3.500 3.500L17 20M20.500 16.500H7"/></svg></button></div></header>
   <div class="wait" id="wait" hidden></div>
+  <div id="why" hidden><p id="whyText" role="status"></p><button class="main wide" id="whyDo">Turn on graded prices</button><a id="whyEbay" class="alt" target="_blank" rel="noopener">See what it sold for on eBay</a></div>
   <p id="which" hidden>Which finish is yours?</p><div id="kinds" role="group" aria-label="Finish"></div>
   <div class="tiles"><button id="save" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.500-4.700-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.300 12 20 12 20z"/></svg><span>Save</span></button><button id="drop" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10.200 10.800v5M13.800 10.800v5"/></svg><span>Remove</span></button><button id="compare"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Compare</span></button><button id="list1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 12.200V5.500a2 2 0 0 1 2-2h6.700L20.500 12l-8.300 8.300z"/><circle cx="8.300" cy="8.300" r="1.200"/></svg><span>Sell</span></button><button id="refresh"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.500A8 8 0 1 0 18 17.300M20 5.500v6h-6"/></svg><span>Refresh</span></button></div>
   <div id="deal" class="panel">
@@ -41,9 +42,9 @@
     <p class="fact big" role="status"><span>Your profit</span><b id="profit"></b></p>
   </div>
   <details id="keyBox" class="panel" hidden><summary><span>Automatic graded prices <small id="keyState"></small></span></summary>
-    <p class="soft">Graded prices come from PokeInvest, which gives out a free key for 500 lookups a month. Get one with your email, paste it here, and it stays on this phone.</p>
-    <div class="fld keyline"><input id="piKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key" aria-label="PokeInvest key"><button class="alt" id="keySave">Use key</button></div>
-    <div class="links"><a href="https://www.pokeinvest.io/developers" target="_blank" rel="noopener">Get a free key</a></div></details>
+    <p class="soft">Graded prices come from PokeInvest. It’s free for 500 lookups a month, but it needs your own key. Tap Get a free key, enter your email, then paste the key here. If it isn’t on the screen, check your email. You only do this once on this phone.</p>
+    <div class="links"><a href="https://www.pokeinvest.io/data-api/free?ref=developers" target="_blank" rel="noopener">Get a free key</a></div><div class="fld keyline"><input id="piKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key" aria-label="PokeInvest key"><button class="main" id="keySave">Use key</button></div>
+    </details>
   <div class="about"><p class="soft" id="credit" hidden><a href="https://www.pokeinvest.io" target="_blank" rel="noopener">Prices by PokeInvest</a></p><p class="soft" id="note" role="status"></p><p class="soft" id="basis"></p></div>
   <div class="links"><button id="fix">Wrong card?</button><span id="links" style="display:contents"></span></div>
   <div class="dock"><button class="main wide" id="toTray">Add to tray</button><button class="main wide" id="next"></button></div>

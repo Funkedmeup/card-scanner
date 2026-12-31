@@ -11,7 +11,9 @@
 <main id="cam" hidden>
   <video id="video" autoplay muted playsinline aria-hidden="true"></video><canvas id="view" role="img" aria-label="Live camera"></canvas>
   <div id="guide"><i></i><i></i><i></i><i></i><div class="sweep"></div><svg viewBox="0 0 100 100" aria-hidden="true"><polygon id="trace" points=""/></svg></div>
-  <div class="foot"><p id="hint" role="status"></p><button id="match" hidden></button><div class="nav"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button></div></div>
+  <p id="hint" role="status"></p>
+  <div class="foot"><button id="match" hidden></button><div id="toast" role="status" hidden><span id="toastText"></span><button id="toastDo"></button></div>
+  <section id="tray" aria-label="Scanned cards"><p id="trayNone">Scanned cards collect here</p><div id="trayBar" hidden><p><b id="traySum"></b> <span id="trayCount"></span></p><button id="toTrade">Trade value</button></div><div id="strip" hidden></div></section><div class="nav"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button></div></div>
   <button id="torch" hidden aria-pressed="false" aria-label="Light"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 6 13.5h5L10.5 21 18 10h-5.200z"/></svg></button>
 </main>
 <main id="start" hidden>
@@ -22,21 +24,28 @@
 <input type="file" id="file" accept="image/*" hidden>
 <div id="veil" hidden></div>
 <section class="sheet" id="result" hidden aria-label="Card price">
-  <header class="hero"><div class="foil"><img id="art" alt=""></div><div><h2 id="name"></h2><p id="meta"></p><div aria-live="polite"><p id="price"></p></div><button id="cur"><span></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3.500 7.500 7 11M3.500 7.500H17M17 13l3.500 3.500L17 20M20.500 16.500H7"/></svg></button></div></header>
+  <header class="hero"><div class="foil"><img id="art" alt=""></div><div><h2 id="name"></h2><p id="slab" hidden></p><p id="meta"></p><div aria-live="polite"><p id="price"></p></div><button id="cur"><span></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3.500 7.500 7 11M3.500 7.500H17M17 13l3.500 3.500L17 20M20.500 16.500H7"/></svg></button></div></header>
   <div class="wait" id="wait" hidden></div>
   <p id="which" hidden>Which finish is yours?</p><div id="kinds" role="group" aria-label="Finish"></div>
-  <div class="tiles"><button id="save" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.500-4.700-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.300 12 20 12 20z"/></svg><span>Save</span></button><button id="compare"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Compare</span></button><button id="list1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 12.200V5.500a2 2 0 0 1 2-2h6.700L20.500 12l-8.300 8.300z"/><circle cx="8.300" cy="8.300" r="1.200"/></svg><span>Sell</span></button><button id="refresh"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.500A8 8 0 1 0 18 17.300M20 5.500v6h-6"/></svg><span>Refresh</span></button></div>
+  <div class="tiles"><button id="save" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.500-4.700-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.300 12 20 12 20z"/></svg><span>Save</span></button><button id="drop" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10.200 10.800v5M13.800 10.800v5"/></svg><span>Remove</span></button><button id="compare"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Compare</span></button><button id="list1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 12.200V5.500a2 2 0 0 1 2-2h6.700L20.500 12l-8.300 8.300z"/><circle cx="8.300" cy="8.300" r="1.200"/></svg><span>Sell</span></button><button id="refresh"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.500A8 8 0 1 0 18 17.300M20 5.500v6h-6"/></svg><span>Refresh</span></button></div>
   <div id="deal" class="panel">
-    <label class="fact"><span>Condition</span><select id="cond"><option>Near mint</option><option>Lightly played</option><option>Moderately played</option><option>Heavily played</option><option>Damaged</option></select></label>
-    <label class="fact"><span>Card price <small>Asking price, or what you paid</small></span><input id="paid" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+    <div class="fact" id="qtyRow" hidden><span>How many</span><div class="step"><button id="less" aria-label="One less">−</button><span id="qty"></span><button id="more" aria-label="One more">+</button></div></div>
+    <div class="fact"><label for="gradeBy">Graded</label><div class="grades"><select id="gradeBy"><option value="">Not graded</option><option>PSA</option><option>BGS</option><option>CGC</option><option>TAG</option><option>SGC</option><option>ACE</option></select><select id="gradeNo" aria-label="Grade" hidden></select></div></div>
+    <label class="fact" id="condRow"><span>Condition</span><select id="cond"><option>Near mint</option><option>Lightly played</option><option>Moderately played</option><option>Heavily played</option><option>Damaged</option></select></label>
+    <label class="fact"><span>Set my own price <small>Used in place of the market price</small></span><input id="own" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+    <label class="fact"><span>What you paid <small>Or what the seller is asking</small></span><input id="paid" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
     <details id="costs"><summary>Selling costs</summary>
       <label class="fact"><span>Selling fee, %</span><input id="fee" inputmode="decimal" autocomplete="off" placeholder="0"></label>
       <label class="fact"><span>Shipping you pay</span><input id="ship" inputmode="decimal" autocomplete="off" placeholder="0.00"></label></details>
     <p class="fact big" role="status"><span>Your profit</span><b id="profit"></b></p>
   </div>
-  <div class="about"><p class="soft" id="note" role="status"></p><p class="soft" id="basis"></p></div>
+  <details id="keyBox" class="panel" hidden><summary><span>Automatic graded prices <small id="keyState"></small></span></summary>
+    <p class="soft">Graded prices come from PokeInvest, which gives out a free key for 500 lookups a month. Get one with your email, paste it here, and it stays on this phone.</p>
+    <div class="fld keyline"><input id="piKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key" aria-label="PokeInvest key"><button class="alt" id="keySave">Use key</button></div>
+    <div class="links"><a href="https://www.pokeinvest.io/developers" target="_blank" rel="noopener">Get a free key</a></div></details>
+  <div class="about"><p class="soft" id="credit" hidden><a href="https://www.pokeinvest.io" target="_blank" rel="noopener">Prices by PokeInvest</a></p><p class="soft" id="note" role="status"></p><p class="soft" id="basis"></p></div>
   <div class="links"><button id="fix">Wrong card?</button><span id="links" style="display:contents"></span></div>
-  <div class="dock"><button class="main wide" id="next">Scan next card</button></div>
+  <div class="dock"><button class="main wide" id="toTray">Add to tray</button><button class="main wide" id="next"></button></div>
 </section>
 <section class="sheet" id="sell" hidden aria-label="Your listing">
   <h2>Your listing</h2><p class="soft">Filled in from your scan. Check it before you post.</p>
@@ -63,6 +72,18 @@
   <img id="ckImg" alt="Price check summary" hidden>
   <div class="dock"><button class="main wide" id="ckShare">Share price check</button><button id="ckBack">Back to card</button></div>
 </section>
+<section class="sheet" id="trade" hidden aria-label="Trade value">
+  <h2>Trade value</h2><p id="trWorth"></p><p class="soft" id="trCount"></p>
+  <div id="trRates" role="group" aria-label="Offer"></div>
+  <label class="fact" id="trCustom"><span>Another percent</span><b id="trOther"></b><input id="trPct" inputmode="decimal" autocomplete="off" placeholder="%"></label>
+  <p id="trNone" role="status" hidden></p>
+  <ul id="trRows"></ul>
+  <p class="soft">Based on market prices for near mint cards. If a card is worn, type a lower price for it.</p>
+  <p class="soft" id="trCredit" hidden><a href="https://www.pokeinvest.io" target="_blank" rel="noopener">Prices by PokeInvest</a></p>
+  <p class="soft" id="trMsg" role="status"></p>
+  <div class="links"><button id="trShare">Share offer</button><button id="trClear">Clear tray</button></div>
+  <div class="dock two"><button class="main wide" id="trBuy"></button><button class="alt" id="trSave">Save, not bought</button><button class="alt back">Keep scanning</button></div>
+</section>
 <section class="sheet" id="find" hidden aria-label="Find a card">
   <h2 id="findTitle"></h2><p class="soft" id="findMsg"></p>
   <input id="q" type="search" autocomplete="off" autocorrect="off" placeholder="Name and number, e.g. Furret 136" aria-label="Search by name and number">
@@ -70,8 +91,8 @@
 </section>
 <section class="sheet" id="list" hidden aria-label="My cards">
   <header class="vault"><div id="fan" aria-hidden="true"></div><h2>My cards</h2><p id="total"></p><p id="count" role="status"></p></header>
-  <ul id="rows"></ul><div class="empty" id="none"><i></i><h3>No cards saved yet</h3><p class="soft">Scan a card and tap Save to keep it here with its price.</p></div>
+  <ul id="rows"></ul><div class="empty" id="none"><i></i><h3>No cards saved yet</h3><p class="soft">Scan some cards, tap Trade value, then save them all here.</p></div>
   <div class="dock two"><button class="main wide back">Back to scanning</button><button class="alt" id="all">Refresh prices</button><button class="alt" id="csv">Export list</button></div>
 </section>
-<script src="find.js"></script><script src="match.js"></script><script src="ocr/tesseract.min.js" defer></script><script src="app.js" defer></script><script src="check.js" defer></script><script src="sell.js" defer></script>
+<script src="find.js"></script><script src="match.js"></script><script src="grade.js"></script><script src="read.js"></script><script src="ocr/tesseract.min.js" defer></script><script src="app.js" defer></script><script src="check.js" defer></script><script src="sell.js" defer></script><script src="tray.js" defer></script>
 </body></html>

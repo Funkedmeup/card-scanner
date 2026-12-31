@@ -48,20 +48,20 @@ const Match = (() => {
 
   /* Evidence builds up over several camera frames, then fades, so one bad frame can't decide anything. */
   function tracker() {
-    let frames = [], looks = new Map(); // looks: how closely each printing's picture matches the scan
-    function add(list, extra = '') { // list: [[text, confidence 0-100], ...]; extra: text from a closer look at the number
-      const w = new Map(), nums = new Set();
+    let frames = [], looks = new Map(), lab = null; // looks: how closely each printing's picture matches the scan; lab: what a grading label says
+    function add(list, extra = '', more = false) { // list: [[text, confidence 0-100], ...]; extra: text from a closer look at the number; more: part of the same frame
+      const last = more && frames.pop(), w = last ? last.w : new Map(), nums = last ? last.nums : new Set();
       for (const [t, c] of list) { for (const x of words(t)) for (const [i, q] of lookup(x)) w.set(i, Math.max(w.get(i) || 0, q * (c > 60 ? 1 : .75))); for (const n of t.match(/\d+/g) || []) nums.add(+n); }
-      frames.push({ w, nums, raw: list.map(x => x[0]).join(' ') + '\n' + extra }); if (frames.length > 6) frames.shift(); return result();
+      frames.push({ w, nums, raw: (last ? last.raw + '\n' : '') + list.map(x => x[0]).join(' ') + '\n' + extra }); if (frames.length > 6) frames.shift(); return result();
     }
     function result() {
       const w = new Map(), nums = new Map(); let raw = '';
       for (const f of frames) { for (const [i, q] of f.w) w.set(i, 1 - (1 - (w.get(i) || 0)) * (1 - q * .85)); for (const n of f.nums) nums.set(n, 1); raw += '\n' + f.raw; }
-      const s = new Map(), strong = new Map(); for (const [i, q] of w) for (const p of post[i]) { const g = p >> 2, v = q * idf[i] * WEIGHT[p & 3]; s.set(g, (s.get(g) || 0) + v); if (p & 3) strong.set(g, (strong.get(g) || 0) + v); }
+      const s = new Map(), strong = new Map(), title = new Map(); for (const [i, q] of w) for (const p of post[i]) { const g = p >> 2, v = q * idf[i] * WEIGHT[p & 3]; if ((p & 3) === 3) title.set(g, Math.max(title.get(g) || 0, q * idf[i])); s.set(g, (s.get(g) || 0) + v); if (p & 3) strong.set(g, (strong.get(g) || 0) + v); }
       let tops = [...s].map(([g, v]) => [g, v * (.4 + .6 * Math.min(1, v / total[g])) + (hps[g] && nums.has(hps[g]) ? 3 : 0), v / total[g]]).sort((a, b) => b[1] - a[1]).slice(0, 60);
-      if (!tops.length) return { sure: false, list: [] };
+      if (!tops.length) return { sure: false, named: false, side: '', title: false, list: [], top: [] };
       const flat = digits(raw.replace(/\s*[\/]\s*/g, '/').replace(/[ \t]+/g, '')), upper = raw.toUpperCase(), all = [];
-      const put = (c, v) => all.push({ c, text: v, own: strong.get(c.g) || 0, no: number(c, flat, upper), pts: 0 });
+      const put = (c, v) => all.push({ c, text: v, own: strong.get(c.g) || 0, no: Math.min(18, number(c, flat, upper) + (lab ? labelled(c, lab) : 0)), pts: 0 });
       for (const [g, v] of tops) { if (v < tops[0][1] * .45) break; for (const c of groupCards[g]) put(c, v); }
       // Bring in every printing of the leading cards, so the number can pick between them all.
       const keys = new Set(all.slice(0, 12).map(x => x.c.key)), had = new Set(all.map(x => x.c)); for (const k of keys) for (const c of byKey.get(k)) if (!had.has(c)) put(c, s.get(c.g) || 0);
@@ -72,14 +72,21 @@ const Match = (() => {
       const a = all[0], b = all[1], gap = b ? a.pts - b.pts : 99, rival = all.find(x => x.c.key !== a.c.key), clear = !rival || a.pts - rival.pts > Math.max(7, a.pts * .15);
       const kin = all.filter(x => x !== a && x.c.key === a.c.key && x.own > a.own - 12);
       // Sure means the wording stands out from every other card, and the number (or there being no other printing) settles which printing it is.
-      const named = clear && best.get(a.c.key) >= 18, sure = named && gap > 4 && (pictured(a, all) || a.no >= 9 || (a.no >= 6 && kin.every(x => x.no < a.no - 4)) || !kin.length || (gap > 9 && a.text > 40));
+      // The name and the full printed number agreeing is enough by itself, unless the name could be the "Evolves from" line.
+      const plainly = a.no >= 14 && best.get(a.c.key) >= 9 && (title.get(a.c.g) || 0) >= 3.5 && !/VOLVES|FROM/.test(upper);
+      const named = clear && (best.get(a.c.key) >= 18 || plainly), sure = named && gap > 4 && (pictured(a, all) || a.no >= 9 || (a.no >= 6 && kin.every(x => x.no < a.no - 4)) || !kin.length || (gap > 9 && a.text > 40));
       const eras = new Set(all.filter(x => x.c.key === a.c.key).map(x => x.c.year >= 2017 ? 'left' : 'right')), side = named && eras.size === 1 ? [...eras][0] : ''; // which corner holds the number
-      return { sure, named, side, list: all.slice(0, 24).map(x => x.c), top: all.slice(0, 5) };
+      return { sure, named, likely: named || (best.get(a.c.key) >= 12 && (!rival || a.pts - rival.pts > 2)), side, title: Math.max(0, ...title.values()) >= 3.5, list: all.slice(0, 24).map(x => x.c), top: all.slice(0, 5) };
     }
-    return { add, result, peek(list) { const keep = frames.slice(), r = add(list); frames = keep; return r; }, see(m) { looks = m; return result(); }, clear() { frames = []; looks = new Map(); }, get size() { return frames.length; } };
+    return { add, result, peek(list) { const keep = frames.slice(), r = add(list); frames = keep; return r; }, see(m) { looks = m; return result(); }, label(t) { lab = t; return result(); }, clear() { frames = []; looks = new Map(); lab = null; }, get size() { return frames.length; } };
   }
   // The picture settles it when this printing matches well and every other printing of the card was compared and looks clearly different.
   function pictured(a, all) { return a.art > .55 && all.every(x => x === a || x.c.key !== a.c.key || (x.art != null && x.art < a.art - .1)); }
+  // How well a grading label ("2021 POKEMON SWSH / LEAFEON VMAX / EVOLVING SKIES / #205") fits this card.
+  function labelled(c, t) {
+    const no = [...t.toUpperCase().matchAll(/#\s*([A-Z]{0,5}\d{1,3})(?!\d)/g)].map(m => n0(m[1])), w = words(t), sw = words(c.set).filter(x => x.length > 3), hit = sw.filter(x => w.some(y => dist(x, y, 1) <= 1)).length, year = +(t.match(/\b(199\d|20[0-3]\d)\b/)?.[1] || 0);
+    const inSet = sw.length && hit / sw.length >= .6 ? 5 : 0, when = year && c.year ? (Math.abs(year - c.year) <= 1 ? 2 : -4) : 0; return (no.includes(n0(c.num)) ? 7 : 0) + inSet + when;
+  }
   // How well this one card's printed number shows up in what was read.
   const cache = new Map();
   function number(c, flat, upper) {
@@ -87,14 +94,15 @@ const Match = (() => {
     if (/^[A-Z]+\d/i.test(c.num)) return s + (upper.replace(/\s/g, '').includes(c.num.toUpperCase()) ? 14 : 0);
     if (!c.total || !/^\d+$/.test(c.num)) return s;
     const a = n0(c.num), t = String(c.total), A = a.padStart(3, '0'), T = t.padStart(3, '0'); let best = 0;
+    if (a.length === 2 && T !== t && new RegExp(`(^|[^0-9])${a}/${T}([^0-9]|$)`).test(flat)) best = 11; // the leading zero went missing
     for (const [x, y] of new Set([[a, t], [A, T]])) {
       if (new RegExp(`(^|[^0-9])${x}/${y}([^0-9]|$)`).test(flat)) return s + 14;
       if (new RegExp(`(^|[^0-9])${x}[17]?${y}([^0-9]|$)`).test(flat)) best = Math.max(best, x.length + y.length >= 5 ? 11 : 9); // slash misread
-      else if (x.length + y.length >= 6) { if (new RegExp(`${x}[/17]${y}`).test(flat)) best = Math.max(best, 9); else if (near(x + '/' + y, flat)) best = Math.max(best, 5); }
+      else if (x.length + y.length >= 6) { if (new RegExp(`${x}[/17]?${y}`).test(flat)) best = Math.max(best, 9); else if (near(x + '/' + y, flat)) best = Math.max(best, 5); }
     }
     return s + best;
   }
-  function near(f, flat) { const k = f.indexOf('/'); for (let i = 0; i + f.length <= flat.length; i++) { if (!'/71'.includes(flat[i + k])) continue; let d = 0; for (let j = 0; j < f.length && d < 2; j++) if (j !== k && flat[i + j] !== f[j]) d++; if (d < 2) return true; } return false; }
+  function near(f, flat) { const k = f.indexOf('/'); for (let i = 0; i + f.length <= flat.length; i++) { if (flat[i + k] !== '/') continue; let d = 0; for (let j = 0; j < f.length && d < 2; j++) if (j !== k && flat[i + j] !== f[j]) d++; if (d < 2) return true; } return false; }
 
   function search(q) {
     const parts = q.trim().split(/\s+/), num = parts.length > 1 || /^\d|\//.test(q) ? parts.filter(p => /\d/.test(p)) : [], name = plain(parts.filter(p => !num.includes(p)).join(''));

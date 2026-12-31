@@ -6,8 +6,8 @@ const SITES = {
   collectr: { name: 'Collectr', cross: 'draws on TCGplayer, eBay and Cardmarket', open: () => /iPhone|iPad/.test(navigator.userAgent) ? 'https://apps.apple.com/app/id1603892248' : 'https://getcollectr.com/', tip: 'Search for the card in Collectr and enter the price it shows.', date: 'Date checked' },
   pricecharting: { name: 'PriceCharting', cross: 'built from past sales, mostly eBay', open: c => 'https://www.pricecharting.com/search-products?type=prices&q=' + encodeURIComponent(query(c)), tip: 'Use the ungraded price.', date: 'Date checked' }
 };
-const query = c => { const k = c.kinds?.[c.kind]?.label || ''; return [c.name, c.num + (c.total && /^\d/.test(c.num) ? '/' + c.total : ''), c.set, /reverse|1st/i.test(k) ? k.replace(/,.*/, '') : ''].filter(Boolean).join(' '); };
-const ckKey = c => c.id + '|' + (c.kinds?.[c.kind]?.label || '');
+const query = c => { const k = c.kinds?.[c.kind]?.label || ''; return [c.name, c.num + (c.total && /^\d/.test(c.num) ? '/' + c.total : ''), c.set, Grade.name(c.grade), /reverse|1st/i.test(k) ? k.replace(/,.*/, '') : ''].filter(Boolean).join(' '); };
+const ckKey = c => c.id + '|' + (c.kinds?.[c.kind]?.label || '') + (c.grade ? '|' + Grade.name(c.grade) : '');
 let checks = mem.get('checks', {}), adding = null, ckSaved = true;
 const mine = c => checks[ckKey(c)]?.items || [];
 function putMine(c, items) {
@@ -22,12 +22,13 @@ const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 
 /* One entry per site: amount is in the currency on screen. */
 function gather(c) {
-  const out = [], k = c.kinds?.[c.kind], show = (v, u) => conv(v, u)[0];
+  const out = [], k = c.grade ? null : c.kinds?.[c.kind], gp = c.grade && kindNow({ ...c, own: null }), show = (v, u) => conv(v, u)[0];
   if (k && k.from === 'TCGplayer') out.push({ id: 'tcg', name: 'TCGplayer', amount: show(k.value, k.unit), text: money(k.value, k.unit), detail: [k.exact ? 'Market price' : 'Middle listing', k.low && 'lowest listing ' + money(k.low, k.unit), k.at && 'updated ' + short(new Date(k.at))].filter(Boolean).join(', '), auto: true });
+  if (gp) out.push({ id: 'pi', name: 'PokeInvest', amount: show(gp.value, gp.unit), text: money(gp.value, gp.unit), detail: gp.detail, auto: true });
   // Cardmarket has two price columns: the plain card, and its foil or reverse version.
   const label = k?.label || '', plainToo = c.kinds?.some(x => x.label === 'Normal'), special = /,|other|1st|unlimited/i.test(label);
   const col = /^Reverse/.test(label) || (plainToo && label === 'Holo') ? '-holo' : '', m = c.cm;
-  if (m && !special) {
+  if (m && !special && !c.grade) {
     const v = good(m['trend' + col]) || good(m['avg' + col]);
     if (v) out.push({ id: 'cm', name: 'Cardmarket (Europe)', amount: show(v, 'EUR'), text: money(v, 'EUR'), detail: [good(m['trend' + col]) ? 'Price trend' : 'Average price', good(m['avg30' + col]) && '30-day average ' + money(m['avg30' + col], 'EUR'), m.updated && 'updated ' + short(new Date(m.updated))].filter(Boolean).join(', '), auto: true });
   }
@@ -47,7 +48,7 @@ function summary(c) {
   const more = n ? ` ${n} cross-check${n > 1 ? 's' : ''} shown, not counted.` : '';
   return { g, code, head: f(mid(a)), line: use.length === 1 ? `${code}. Based on ${use[0].name} only.${more}` : `${code}. Middle of ${use.length} marketplaces, ${f(lo)} to ${f(hi)}.${more}` };
 }
-const finish = c => c.kinds?.[c.kind]?.label || '';
+const finish = c => c.grade ? Grade.name(c.grade) : c.kinds?.[c.kind]?.label || '';
 const cardLine = c => [c.set, fullNo(c), finish(c)].filter(Boolean).join(' · ');
 
 function drawCheck() {
@@ -56,17 +57,17 @@ function drawCheck() {
   $('ckSum').textContent = s.line + (ckSaved ? '' : ' This phone wouldn’t save your added prices.');
   const row = (name, x, id) => {
     const d = el('div'), top = el('div'); d.className = 'src'; const amt = el('strong', x ? x.text : id ? 'Not added' : 'No price'); if (!x) amt.className = 'none'; top.append(el('b', name), amt); d.append(top);
-    const p = el('p', x ? x.detail : id ? SITES[id].many ? 'Open it, then add recent sales.' : 'Open it, then add the price.' : 'No price for this finish.'); p.className = 'soft'; d.append(p);
+    const p = el('p', x ? x.detail : id ? SITES[id].many ? 'Open it, then add recent sales.' : 'Open it, then add the price.' : c.grade ? 'No automatic price for this grade.' : 'No price for this finish.'); p.className = 'soft'; d.append(p);
     if (id) { const n = el('nav'), a = el('a', 'Open ' + SITES[id].name); a.href = SITES[id].open(c); a.target = '_blank'; a.rel = 'noopener';
       const b = el('button', x && SITES[id].many ? 'Add another sale' : x ? 'Change price' : 'Add price'); b.onclick = () => startAdd(id); n.append(a, b);
       if (x) { const u = el('button', x.items.length > 1 ? 'Remove last' : 'Remove'); u.onclick = () => { const items = mine(c).slice(); items.splice(x.items.at(-1).i, 1); putMine(c, items); drawCheck(); }; n.append(u); } d.append(n); }
     return d; };
   const by = Object.fromEntries(s.g.map(x => [x.id, x]));
-  $('ckRows').replaceChildren(row('TCGplayer', by.tcg), row('Cardmarket (Europe)', by.cm), ...Object.entries(SITES).map(([id, v]) => row(v.name, by[id], id)));
+  $('ckRows').replaceChildren(...(c.grade ? [row('PokeInvest', by.pi)] : [row('TCGplayer', by.tcg), row('Cardmarket (Europe)', by.cm)]), ...Object.entries(SITES).map(([id, v]) => row(v.name, by[id], id)));
   $('ckShare').disabled = !s.g.length; $('ckImg').hidden = true;
 }
 function startAdd(id) {
-  adding = id; const s = SITES[id]; $('ckFormT').textContent = 'Add from ' + s.name; $('ckTip').textContent = s.tip; $('ckDateL').textContent = s.date; $('ckErr').textContent = '';
+  adding = id; const s = SITES[id]; $('ckFormT').textContent = 'Add from ' + s.name; $('ckTip').textContent = card.grade ? `Use only ${Grade.name(card.grade)} prices for this exact card.` : s.tip; $('ckDateL').textContent = s.date; $('ckErr').textContent = '';
   $('ckPrice').value = ''; $('ckDate').value = $('ckDate').max = iso(new Date()); $('ckCur').value = mem.get('ckCur', 'CAD'); $('ckForm').hidden = false; $('ckForm').scrollIntoView({ block: 'center' }); $('ckPrice').focus();
 }
 $('ckForm').noValidate = true;
@@ -98,7 +99,7 @@ function summaryImage(c) {
       put(x.detail + (x.auto ? '' : '. Entered by hand.'), P, 30, 400, '#625d66', W - 2 * P); y += 24;
     }
     if (real) { q.fillStyle = '#e2dde0'; q.fillRect(P, y, W - 2 * P, 2); } y += 14;
-    const now = new Date(); put(`Made ${now.toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}. Prices are for ungraded cards.${rates ? ` Converted at 1 USD = ${rates.cad.toFixed(3)} CAD and 1 EUR = ${(rates.cad / rates.eur).toFixed(3)} CAD (${rates.day}).` : ''} An estimate, not an appraisal.`, P, 28, 400, '#625d66', W - 2 * P); y += 56; return y; };
+    const now = new Date(); put(`Made ${now.toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}. Prices are for ${c.grade ? Grade.name(c.grade) : 'ungraded'} cards.${rates ? ` Converted at 1 USD = ${rates.cad.toFixed(3)} CAD and 1 EUR = ${(rates.cad / rates.eur).toFixed(3)} CAD (${rates.day}).` : ''} An estimate, not an appraisal.`, P, 28, 400, '#625d66', W - 2 * P); y += 56; return y; };
   cv.width = W; cv.height = 100; const h = paint(false); cv.height = Math.ceil(h); paint(true); return cv;
 }
 $('ckShare').onclick = async () => {

@@ -2,16 +2,16 @@
 let fees = mem.get('fees', { pct: null, ship: null, cur: 'CAD' });
 /* All amounts in the currency on screen; null where a figure is missing. */
 function dealOf(c) {
-  const k = c.kinds?.[c.kind]; if (!k) return {}; const [market, code] = conv(k.value, k.unit), into = (v, u) => { if (v == null) return null; const [a, x] = conv(v, u); return x === code ? a : null; };
+  const k = kindNow(c); if (!k) return { qty: c.qty || 1 }; const [market, code] = conv(k.value, k.unit), into = (v, u) => { if (v == null) return null; const [a, x] = conv(v, u); return x === code ? a : null; };
   const paid = into(c.deal?.paid, c.deal?.cur), ship = into(fees.ship, fees.cur) || 0, cost = market * (fees.pct || 0) / 100 + ship;
-  return { market, code, paid, cost, net: paid == null ? null : market - cost - paid };
+  return { market, code, paid, cost, qty: c.qty || 1, net: paid == null ? null : market - cost - paid };
 }
 const signed = n => (n < 0 ? '−' : '+') + plainMoney(Math.abs(n));
 function drawDeal(typing) {
   const c = card, d = dealOf(c), put = (i, v) => { if ($(i) !== typing) $(i).value = v; };
   $('cond').value = c.deal?.cond || 'Near mint'; put('paid', d.paid == null ? '' : d.paid.toFixed(2)); put('fee', fees.pct ?? ''); const s = fees.ship == null ? null : conv(fees.ship, fees.cur)[0]; put('ship', s == null ? '' : s.toFixed(2));
-  const p = $('profit'); p.className = d.net == null ? 'none' : d.net < 0 ? 'down' : 'up'; p.textContent = d.net == null ? 'Enter a card price' : signed(d.net);
-  if (c.deal?.cond && c.deal.cond !== 'Near mint' && d.market) { p.className = d.net < 0 ? 'down' : ''; p.textContent = d.net == null ? p.textContent : signed(d.net) + ' at most'; }
+  const p = $('profit'); p.className = d.net == null ? 'none' : d.net < 0 ? 'down' : 'up'; p.textContent = d.net == null ? 'Enter what you paid' : signed(d.net);
+  if (!c.grade && c.deal?.cond && c.deal.cond !== 'Near mint' && d.market) { p.className = d.net < 0 ? 'down' : ''; p.textContent = d.net == null ? p.textContent : signed(d.net) + ' at most'; }
   $('costs').querySelector('summary').textContent = d.cost ? `Selling costs, ${plainMoney(d.cost)}` : 'Selling costs';
 }
 const valid = v => v != null && v >= 0 && v < 1e7;
@@ -26,10 +26,10 @@ let pics = [], touched = false;
 const cardNo = c => fullNo(c);
 const kindOf = c => { const l = c.kinds?.[c.kind]?.label || ''; return l === 'Normal' ? '' : l; };
 function describe() {
-  const c = card; return [`${c.name} ${cardNo(c)} from ${c.set}${kindOf(c) ? `, ${kindOf(c).toLowerCase()}` : ''}.`, `Condition: ${c.deal?.cond || 'Near mint'}, ungraded. Please look at the photos before buying.`, `${$('slShip').value}.`].join('\n');
+  const c = card; return [`${c.name} ${cardNo(c)} from ${c.set}${kindOf(c) ? `, ${kindOf(c).toLowerCase()}` : ''}.`, `${c.grade ? `Graded ${Grade.name(c.grade)}${c.grade.cert ? `, certificate ${c.grade.cert}` : ''}` : `Condition: ${c.deal?.cond || 'Near mint'}, ungraded`}. Please look at the photos before buying.`, `${$('slShip').value}.`].join('\n');
 }
 $('list1').onclick = () => {
-  const c = card, k = c.kinds?.[c.kind]; const parts = ['Pokémon', c.name, cardNo(c), c.set, kindOf(c), c.deal?.cond || 'Near mint']; while (parts.filter(Boolean).join(' ').length > 80 && parts.length > 3) parts.pop();
+  const c = card, k = kindNow(c); const parts = ['Pokémon', c.name, cardNo(c), c.set, kindOf(c), c.grade ? Grade.name(c.grade) : c.deal?.cond || 'Near mint']; while (parts.filter(Boolean).join(' ').length > 80 && parts.length > 3) parts.splice(parts.length > 4 ? 3 : parts.length - 1, 1);
   $('slTitle').value = parts.filter(Boolean).join(' ').slice(0, 80); touched = false; $('slText').value = describe(); $('slPrice').value = k ? conv(k.value, k.unit)[0].toFixed(2) : ''; $('slMsg').textContent = '';
   pics = []; const s = shots.get(c.id); show('sell'); count(); drawPics(); if (s) s.toBlob(b => { if (b && card === c) { pics.unshift(new File([b], 'card.jpg', { type: 'image/jpeg' })); drawPics(); } }, 'image/jpeg', .92);
 };

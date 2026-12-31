@@ -67,13 +67,15 @@ const Find = (() => {
     rows.forEach(([a, b, how, u0 = -.02, u1 = 1.02], i) => { const h = hs[i], d = out.subarray(o, o += W * h * 4); flatten(src, part(q, u0, a, u1, b), W, h, d); if (how === 'dark' || how === 'light' || how === 'bold') ink(d, W, h, Math.round(W / 110), how === 'light', how === 'bold'); else even(d, W, h, Math.round(W / 40)); });
     return { data: out, width: W, height: H };
   }
-  const words = (src, q, turn) => { const how = ['dark', 'bold', 'even'][turn % 3]; return stack(src, q, 1040, how === 'even' ? [[-.03, .15, how], [.5, 1.1, how]] : [[-.03, .14, how], [.5, 1.22, how]]); };
+  const way = turn => ['dark', 'bold', 'even'][turn % 3];
+  const head = (src, q, turn) => stack(src, q, 1040, [[-.03, way(turn) === 'even' ? .15 : .14, way(turn)]]);
+  const words = (src, q, turn) => stack(src, q, 1040, way(turn) === 'even' ? [[-.03, .15, 'even'], [.5, 1.1, 'even']] : [[-.03, .14, way(turn)], [.5, 1.22, way(turn)]]);
   // side: 'left' (2017 on), 'right' (before that) or '' for both. low looks further down, in case the bottom edge was missed.
-  function foot(src, q, side, low) {
-    const W = 900, a = low ? 1 : .885, b = low ? 1.24 : 1.02, out = [];
+  function foot(src, q, side, low, small) {
+    const W = small ? 740 : 900, a = low ? 1 : .885, b = low ? 1.24 : 1.02, out = [];
     for (const [u0, u1, s] of [[0, .46, 'left'], [.54, 1.01, 'right']]) if (!side || side === s) for (const how of ['plain', 'dark']) {
       const h = Math.round(W / (u1 - u0) * 1.397 * (b - a)), d = new Uint8ClampedArray(W * h * 4); flatten(src, part(q, u0, a, u1, b), W, h, d);
-      if (how === 'dark') ink(d, W, h, 18); else { let lo = 255, hi = 0; const hist = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) { const g = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8; d[i] = g; hist[g]++; } let n = 0, cut = W * h * .01; for (lo = 0; (n += hist[lo]) < cut;) lo++; n = 0; for (hi = 255; (n += hist[hi]) < cut;) hi--; const f = 255 / Math.max(30, hi - lo); for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = (d[i] - lo) * f; }
+      if (how === 'dark') ink(d, W, h, small ? 15 : 18); else { let lo = 255, hi = 0; const hist = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) { const g = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8; d[i] = g; hist[g]++; } let n = 0, cut = W * h * .01; for (lo = 0; (n += hist[lo]) < cut;) lo++; n = 0; for (hi = 255; (n += hist[hi]) < cut;) hi--; const f = 255 / Math.max(30, hi - lo); for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = (d[i] - lo) * f; }
       out.push([d, h]);
     }
     const H = out.reduce((s, x) => s + x[1], 0), data = new Uint8ClampedArray(W * H * 4); let o = 0; for (const [d] of out) { data.set(d, o); o += d.length; } return { data, width: W, height: H };
@@ -92,6 +94,10 @@ const Find = (() => {
     }
     return best;
   }
-  return { RW, RH, SW, SH, alike, N, corners, flatten, even, ink, part, words, foot };
+  /* Two small pictures of what is in view: one to remember, one to compare with it, so a change of card is noticed. */
+  const view = (src, q) => ({ ref: flatten(src, q, RW, RH, new Uint8ClampedArray(RW * RH * 4)), shot: flatten(src, part(q, -.12, -.12, 1.12, 1.12), SW, SH, new Uint8ClampedArray(SW * SH * 4)) });
+  /* How much fine detail there is just above the card: near 0 on a bare table, high when a grading label is there. */
+  function busy(src, q) { const W = 180, H = 70, d = flatten(src, part(q, .04, -.34, .96, -.04), W, H, new Uint8ClampedArray(W * H * 4)); let n = 0, m = 0; const g = i => d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; for (let y = 0; y < H; y++) for (let x = 1; x < W - 1; x++) { const i = (y * W + x) * 4; m++; if (Math.abs(2 * g(i) - g(i - 4) - g(i + 4)) > 30) n++; } return n / m; }
+  return { RW, RH, SW, SH, alike, view, busy, N, corners, flatten, even, ink, part, head, words, foot };
 })();
 if (typeof module !== 'undefined') module.exports = Find;

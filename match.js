@@ -64,7 +64,7 @@ const Match = (() => {
       const a = all[0], b = all[1], gap = b ? a.pts - b.pts : 99, rival = all.find(x => x.c.key !== a.c.key), clear = !rival || a.pts - rival.pts > Math.max(7, a.pts * .15);
       const kin = all.filter(x => x !== a && x.c.key === a.c.key && x.own > a.own - 12);
       // Sure means the wording stands out from every other card, and the number (or there being no other printing) settles which printing it is.
-      const named = clear && best.get(a.c.key) >= 18, sure = named && gap > 4 && (a.no >= 9 || (a.no >= 6 && kin.every(x => x.no < a.no - 4)) || !kin.length || (gap > 9 && a.text > 40));
+      const named = clear && best.get(a.c.key) >= 18, sure = named && gap > 4 && (a.no >= 9 || (a.no >= 6 && kin.every(x => x.no < a.no - 4)) || (frames.length >= 4 && a.no >= 5 && kin.every(x => x.no < 1)) || !kin.length || (gap > 9 && a.text > 40));
       const eras = new Set(all.filter(x => x.c.key === a.c.key).map(x => x.c.year >= 2017 ? 'left' : 'right')), side = named && eras.size === 1 ? [...eras][0] : ''; // which corner holds the number
       return { sure, named, side, list: all.slice(0, 24).map(x => x.c), top: all.slice(0, 5) };
     }

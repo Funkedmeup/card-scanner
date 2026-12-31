@@ -10,9 +10,9 @@ const signed = n => (n < 0 ? '−' : '+') + plainMoney(Math.abs(n));
 function drawDeal(typing) {
   const c = card, d = dealOf(c), put = (i, v) => { if ($(i) !== typing) $(i).value = v; };
   $('cond').value = c.deal?.cond || 'Near mint'; put('paid', d.paid == null ? '' : d.paid.toFixed(2)); put('fee', fees.pct ?? ''); const s = fees.ship == null ? null : conv(fees.ship, fees.cur)[0]; put('ship', s == null ? '' : s.toFixed(2));
-  const p = $('profit'); p.className = d.net == null ? '' : d.net < 0 ? 'down' : 'up'; p.textContent = d.net == null ? 'Enter a card price' : signed(d.net);
+  const p = $('profit'); p.className = d.net == null ? 'none' : d.net < 0 ? 'down' : 'up'; p.textContent = d.net == null ? 'Enter a card price' : signed(d.net);
   if (c.deal?.cond && c.deal.cond !== 'Near mint' && d.market) { p.className = d.net < 0 ? 'down' : ''; p.textContent = d.net == null ? p.textContent : signed(d.net) + ' at most'; }
-  $('costs').querySelector('summary').textContent = d.cost ? `Selling costs, ${plainMoney(d.cost)}` : 'Selling costs, none added';
+  $('costs').querySelector('summary').textContent = d.cost ? `Selling costs, ${plainMoney(d.cost)}` : 'Selling costs';
 }
 const valid = v => v != null && v >= 0 && v < 1e7;
 const code1 = () => conv(1, 'USD')[1];
@@ -23,7 +23,7 @@ $('ship').oninput = () => { const v = amount($('ship').value); fees.ship = valid
 
 /* ---------- listing ---------- */
 let pics = [], touched = false;
-const cardNo = c => c.num + (c.total && /^\d/.test(c.num) ? '/' + c.total : '');
+const cardNo = c => fullNo(c);
 const kindOf = c => { const l = c.kinds?.[c.kind]?.label || ''; return l === 'Normal' ? '' : l; };
 function describe() {
   const c = card; return [`${c.name} ${cardNo(c)} from ${c.set}${kindOf(c) ? `, ${kindOf(c).toLowerCase()}` : ''}.`, `Condition: ${c.deal?.cond || 'Near mint'}, ungraded. Please look at the photos before buying.`, `${$('slShip').value}.`].join('\n');

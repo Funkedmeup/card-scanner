@@ -2,118 +2,41 @@
 <html lang="en"><head><meta charset="utf-8">
 <title>Card scanner</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#131216">
+<meta name="theme-color" content="#101113">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Card scanner">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1a1f);--ink:light-dark(#1a181d,#f6f3f2);--soft:light-dark(#625d66,#b5aeb8);--line:light-dark(#e2dde0,#3a373f);--field:light-dark(#f5f1f1,#28262d);--red:#d92f2b;--gain:#1fd468;--up:light-dark(#0b7a38,#4be08a);--link:light-dark(#b8211e,#ff8f87)}
-*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-html,body{height:100%;margin:0}
-body{background:#131216;color:var(--ink);font:16px/1.5 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
-h1,h2,p{margin:0}
-button,input{font:inherit;color:inherit}
-button{min-height:44px;border:0;background:none;cursor:pointer;border-radius:10px;padding:0 14px;font-weight:650}
-button:disabled{opacity:.5}
-:focus-visible{outline:3px solid #55cbd3;outline-offset:2px}
-.main{background:var(--red);color:#fff}.alt{background:var(--field)}.soft{color:var(--soft);font-size:15px}
-#cam{position:fixed;inset:0;overflow:hidden;color:#fff}
-#video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#guide{position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);width:min(100vw - 24px,58vh,640px);aspect-ratio:1;border-radius:20px;box-shadow:0 0 0 200vmax rgb(12 11 15/.5)}
-#guide i{position:absolute;width:44px;height:44px;border:4px solid #fff}
-#guide i:nth-child(1){left:-2px;top:-2px;border-right:0;border-bottom:0;border-top-left-radius:22px}
-#guide i:nth-child(2){right:-2px;top:-2px;border-left:0;border-bottom:0;border-top-right-radius:22px}
-#guide i:nth-child(3){left:-2px;bottom:-2px;border-right:0;border-top:0;border-bottom-left-radius:22px}
-#guide i:nth-child(4){right:-2px;bottom:-2px;border-left:0;border-top:0;border-bottom-right-radius:22px}
-#guide svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}#trace{fill:rgb(31 212 104/.12);stroke:var(--gain);stroke-width:1;stroke-linejoin:round}
-#veil{position:fixed;inset:0}
-.grab{position:sticky;top:-20px;z-index:2;margin:-20px -20px 0;height:44px;background:var(--bg);border-radius:22px 22px 0 0}.grab i{position:absolute;left:50%;top:10px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:var(--soft);opacity:.6}
-.x{position:absolute;right:6px;top:0;font-size:28px;font-weight:400;line-height:1;padding:0 14px}
-#match{background:#fff;color:#1a181d;margin-bottom:12px}#which{font-weight:650;margin-top:16px}
-.top{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 0}
-.top button{background:rgb(12 11 15/.62);color:#fff;border-radius:22px}
-.foot{position:absolute;inset:auto 0 0;padding:0 16px calc(16px + env(safe-area-inset-bottom));text-align:center}
-.foot p{font-weight:600;margin-bottom:12px;min-height:24px;text-shadow:0 1px 4px #000}
-.row{display:grid;grid-template-columns:1fr 1fr;align-items:center;max-width:440px;margin:auto}
-.row button{color:#fff;font-size:15px}
-#start{position:fixed;inset:0;background:var(--red);color:#fff;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:20px;padding:calc(20px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));text-align:center}
-#start img{width:min(56vw,260px)}
-#start h1{font-size:clamp(34px,9vw,50px);line-height:1.05;font-weight:800;text-wrap:balance}
-#start p{max-width:36ch;margin:10px auto 0}
-.go{display:grid;gap:8px;width:min(100%,360px)}.go .big{background:#fff;color:#1a181d;min-height:56px;font-size:18px}
-.go .two{display:grid;grid-template-columns:1fr 1fr 1fr}.go .two button{color:#fff;padding:0 4px}
-.sheet{overscroll-behavior:contain;transition:transform .2s;position:fixed;inset:auto 0 0;margin:auto;width:min(100%,620px);max-height:90%;overflow:auto;background:var(--bg);border-radius:22px 22px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -10px 50px rgb(0 0 0/.45);animation:up .2s ease-out}
-@keyframes up{from{transform:translateY(40px)}}
-.sheet h2{font-size:26px;line-height:1.12;font-weight:780}
-.who{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}.who img{width:104px;min-height:60px;border-radius:7px;display:block}
-#price{font-size:clamp(34px,11vw,48px);line-height:1;font-weight:800;font-variant-numeric:tabular-nums;margin:16px 0 4px;background:var(--gain);color:#06210f;border-radius:18px;padding:12px 18px;display:flex;align-items:baseline;gap:12px}
-#price::before{content:"Market";font-size:17px;font-weight:650}
-.fact{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:48px;border-bottom:1px solid var(--line);margin:0}.fact span{color:var(--soft)}.fact small{display:block;font-size:13px;line-height:1.2}
-.fact input,.fact select{width:46%;min-height:44px;border:0;border-radius:8px;background:var(--field);color:var(--ink);font:inherit;font-weight:650;text-align:right;padding:0 12px}.fact select{text-align-last:right}
-.fact.big b{font-size:22px;font-variant-numeric:tabular-nums}.up{color:var(--up)}.down{color:var(--link)}#deal{margin-bottom:10px}
-summary{min-height:44px;display:flex;align-items:center;color:var(--link);font-weight:600;cursor:pointer}
-.fld{display:block;font-weight:600;font-size:15px;margin-top:14px}.fld small{font-weight:400;color:var(--soft)}
-.fld input,.fld textarea{display:block;width:100%;min-height:48px;margin-top:4px;padding:10px 12px;border:1px solid var(--soft);border-radius:10px;background:var(--field);color:var(--ink);font:inherit}
-#slPics{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}#slPics div{position:relative}#slPics img{display:block;height:112px;border-radius:8px}
-#slPics div button{position:absolute;right:0;bottom:0;background:rgb(12 11 15/.8);color:#fff;font-size:13px;border-radius:8px 0 8px 0}#slPics>button{height:112px;background:var(--field)}
-#kinds{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#kinds span{font-weight:500;margin-left:7px;font-variant-numeric:tabular-nums}
-#kinds button{border:1px solid var(--soft);border-radius:22px;font-size:15px}
-#kinds button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.wait{height:6px;background:var(--field);border-radius:3px;overflow:hidden;margin-top:18px}
-.wait::after{content:"";display:block;height:100%;width:35%;background:var(--red);border-radius:3px;animation:run 1s infinite alternate ease-in-out}
-@keyframes run{to{transform:translateX(186%)}}
-.links{display:flex;flex-wrap:wrap;gap:0 18px;margin-top:6px}.links a{color:var(--link);font-weight:600;padding:10px 0}
-.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.wide{grid-column:1/-1;min-height:54px;font-size:17px}
-#q{display:block;width:100%;min-height:48px;margin-top:12px;padding:0 14px;border:1px solid var(--soft);border-radius:10px;background:var(--field);font-size:16px}
-#hits{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:14px 10px;margin-top:16px}
-#hits button{padding:0;text-align:start;font-size:14px;line-height:1.3;align-self:start}
-#hits img{display:block;width:100%;aspect-ratio:63/88;object-fit:cover;background:var(--field);border-radius:6px;margin-bottom:6px}
-#hits span{display:block;font-weight:400;color:var(--soft)}
-#rows{list-style:none;margin:14px 0 0;padding:0}
-#rows li{display:grid;grid-template-columns:1fr auto auto;align-items:center;border-top:1px solid var(--line)}
-#rows li>button:first-child{text-align:start;padding:12px 0;line-height:1.35}#rows span{display:block;font-weight:400}
-#rows strong{font-variant-numeric:tabular-nums}#rows .del{color:var(--link);padding:0 0 0 12px;font-size:15px}
-#total{font-size:42px;line-height:1.1;font-weight:800;margin-top:6px}
-#ckMid{font-size:clamp(42px,13vw,60px);line-height:1;font-weight:800;font-variant-numeric:tabular-nums;margin:16px 0 6px}
-#ckRows{margin-top:14px}.src{border-top:1px solid var(--line);padding:12px 0}
-.src>div{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.src b{font-size:17px}.src strong{font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.src nav{display:flex;flex-wrap:wrap;gap:0 18px}.src nav a,.src nav button{color:var(--link);font-weight:600;padding:10px 0;font-size:15px;border-radius:4px}
-#ckForm{background:var(--field);border-radius:14px;padding:16px;margin-top:8px}#ckForm h3{margin:0;font-size:18px}
-.trio{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.trio label{font-weight:600;font-size:15px}.trio label:last-child{grid-column:1/-1}
-.trio input,.trio select{display:block;width:100%;min-height:48px;margin-top:4px;padding:0 12px;border:1px solid var(--soft);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
-#ckForm .alt{background:var(--bg)}#ckImg{width:100%;margin-top:14px;border-radius:10px;border:1px solid var(--line)}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style></head><body>
+<link rel="preload" href="fonts/cabin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"></head><body>
 <main id="cam" hidden>
   <video id="video" autoplay muted playsinline aria-label="Live camera"></video>
-  <div id="guide"><i></i><i></i><i></i><i></i><svg viewBox="0 0 100 100" aria-hidden="true"><polygon id="trace" points=""/></svg></div>
-  <div class="top"><button id="torch" hidden aria-pressed="false">Light</button><button class="toList">My cards</button></div>
-  <div class="foot"><p id="hint" role="status"></p><button id="match" hidden></button><div class="row"><button class="toFind">Search</button><button class="pick">Use a photo</button></div></div>
+  <div id="guide"><i></i><i></i><i></i><i></i><div class="sweep"></div><svg viewBox="0 0 100 100" aria-hidden="true"><polygon id="trace" points=""/></svg></div>
+  <div class="foot"><p id="hint" role="status"></p><button id="match" hidden></button><div class="nav"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button></div></div>
+  <button id="torch" hidden aria-pressed="false" aria-label="Light"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 6 13.5h5L10.5 21 18 10h-5.200z"/></svg></button>
 </main>
 <main id="start" hidden>
   <img src="icon-512.png" alt="">
   <div><h1>What’s this card worth?</h1><p id="startMsg">Opening your camera…</p></div>
-  <div class="go"><button class="big" id="open">Open camera</button><div class="two"><button class="pick">Photos</button><button class="toFind">Search</button><button class="toList">My cards</button></div></div>
+  <div class="go"><button class="big" id="open">Open camera</button><div class="nav"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button></div></div>
 </main>
 <input type="file" id="file" accept="image/*" hidden>
 <div id="veil" hidden></div>
 <section class="sheet" id="result" hidden aria-label="Card price">
-  <div class="who"><img id="art" alt=""><div><h2 id="name"></h2><p class="soft" id="meta"></p></div></div>
-  <p id="which" hidden>Which finish is yours?</p><div id="kinds" role="group" aria-label="Finish"></div>
-  <div aria-live="polite"><p id="price"></p></div>
+  <header class="hero"><div class="foil"><img id="art" alt=""></div><div><h2 id="name"></h2><p id="meta"></p><div aria-live="polite"><p id="price"></p></div><button id="cur"><span></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3.500 7.500 7 11M3.500 7.500H17M17 13l3.500 3.500L17 20M20.500 16.500H7"/></svg></button></div></header>
   <div class="wait" id="wait" hidden></div>
-  <div id="deal">
+  <p id="which" hidden>Which finish is yours?</p><div id="kinds" role="group" aria-label="Finish"></div>
+  <div class="tiles"><button id="save" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.500-4.700-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.300 12 20 12 20z"/></svg><span>Save</span></button><button id="compare"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Compare</span></button><button id="list1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 12.200V5.500a2 2 0 0 1 2-2h6.700L20.500 12l-8.300 8.300z"/><circle cx="8.300" cy="8.300" r="1.200"/></svg><span>Sell</span></button><button id="refresh"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.500A8 8 0 1 0 18 17.300M20 5.500v6h-6"/></svg><span>Refresh</span></button></div>
+  <div id="deal" class="panel">
     <label class="fact"><span>Condition</span><select id="cond"><option>Near mint</option><option>Lightly played</option><option>Moderately played</option><option>Heavily played</option><option>Damaged</option></select></label>
-    <label class="fact"><span>Card price <small>what the seller wants or you paid</small></span><input id="paid" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+    <label class="fact"><span>Card price <small>Asking price, or what you paid</small></span><input id="paid" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
     <details id="costs"><summary>Selling costs</summary>
       <label class="fact"><span>Selling fee, %</span><input id="fee" inputmode="decimal" autocomplete="off" placeholder="0"></label>
       <label class="fact"><span>Shipping you pay</span><input id="ship" inputmode="decimal" autocomplete="off" placeholder="0.00"></label></details>
     <p class="fact big" role="status"><span>Your profit</span><b id="profit"></b></p>
   </div>
-  <p class="soft" id="basis"></p><p class="soft" id="note"></p>
-  <div class="links" id="links"></div>
-  <div class="acts"><button class="main wide" id="next">Scan next card</button><button class="alt wide" id="list1">Make a listing</button><button class="alt wide" id="compare">Compare prices from other sites</button><button class="alt" id="save"></button><button class="alt" id="fix">Wrong card?</button><button class="alt" id="refresh">Refresh price</button><button class="alt" id="cur"></button></div>
+  <div class="about"><p class="soft" id="note" role="status"></p><p class="soft" id="basis"></p></div>
+  <div class="links"><button id="fix">Wrong card?</button><span id="links" style="display:contents"></span></div>
+  <div class="dock"><button class="main wide" id="next">Scan next card</button></div>
 </section>
 <section class="sheet" id="sell" hidden aria-label="Your listing">
   <h2>Your listing</h2><p class="soft">Filled in from your scan. Check it before you post.</p>
@@ -122,9 +45,9 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--link);font-w
   <div class="trio"><label>Price<input id="slPrice" inputmode="decimal" autocomplete="off"></label><label>Shipping<select id="slShip"><option>Tracked shipping</option><option>Letter mail</option><option>Local pickup</option></select></label></div>
   <p class="fld">Photos</p><div id="slPics"></div>
   <p class="soft" id="slMsg" role="status"></p>
-  <div class="acts"><button class="main wide" id="slShare">Share listing</button><button class="alt" id="slCopyT">Copy title</button><button class="alt" id="slCopyD">Copy description</button></div>
+  <div class="acts"><button class="alt" id="slCopyT">Copy title</button><button class="alt" id="slCopyD">Copy description</button></div>
   <div class="links"><a href="https://www.ebay.ca/sl/sell" target="_blank" rel="noopener">Sell on eBay</a><a href="https://www.facebook.com/marketplace/create/item" target="_blank" rel="noopener">Sell on Marketplace</a></div>
-  <button class="alt" id="slBack" style="width:100%">Back to card</button>
+  <div class="dock"><button class="main wide" id="slShare">Share listing</button><button id="slBack">Back to card</button></div>
 </section>
 <input type="file" id="slFile" accept="image/*" multiple hidden>
 <section class="sheet" id="check" hidden aria-label="Price check">
@@ -138,16 +61,17 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--link);font-w
     <div class="acts"><button class="main">Add price</button><button type="button" class="alt" id="ckCancel">Cancel</button></div>
   </form>
   <img id="ckImg" alt="Price check summary" hidden>
-  <div class="acts"><button class="main wide" id="ckShare">Share price check</button><button class="alt wide" id="ckBack">Back to card</button></div>
+  <div class="dock"><button class="main wide" id="ckShare">Share price check</button><button id="ckBack">Back to card</button></div>
 </section>
 <section class="sheet" id="find" hidden aria-label="Find a card">
   <h2 id="findTitle"></h2><p class="soft" id="findMsg"></p>
   <input id="q" type="search" autocomplete="off" autocorrect="off" placeholder="Name and number, e.g. Furret 136" aria-label="Search by name and number">
-  <div id="hits"></div><div class="acts"><button class="alt wide back">Back to scanning</button></div>
+  <div id="hits"></div><div class="dock"><button class="alt wide back">Back to scanning</button></div>
 </section>
 <section class="sheet" id="list" hidden aria-label="My cards">
-  <h2>My cards</h2><p id="total"></p><p class="soft" id="count" role="status"></p><ul id="rows"></ul>
-  <div class="acts"><button class="alt wide" id="undo" hidden></button><button class="alt" id="all">Refresh prices</button><button class="alt" id="csv">Export list</button><button class="main wide back">Back to scanning</button></div>
+  <header class="vault"><div id="fan" aria-hidden="true"></div><h2>My cards</h2><p id="total"></p><p id="count" role="status"></p></header>
+  <ul id="rows"></ul><div class="empty" id="none"><i></i><h3>No cards saved yet</h3><p class="soft">Scan a card and tap Save to keep it here with its price.</p></div>
+  <div class="dock two"><button class="main wide back">Back to scanning</button><button class="alt" id="all">Refresh prices</button><button class="alt" id="csv">Export list</button></div>
 </section>
 <script src="find.js"></script><script src="match.js"></script><script src="ocr/tesseract.min.js" defer></script><script src="app.js" defer></script><script src="check.js" defer></script><script src="sell.js" defer></script>
 </body></html>

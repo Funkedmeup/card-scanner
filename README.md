@@ -31,3 +31,7 @@ Card names, text and pictures come from the [TCGdex cards database](https://gith
 
 
 The Frostyy name and logo belong to their owner.
+
+## The number reader
+
+`number.bin` holds a small network trained for this app to read the number printed in a card's bottom corner; `number.wasm` runs it (source in `tools/number.ts`). It was trained on drawn examples, not on card pictures. Numbers it reads are only accepted if such a card exists and the card's picture or name agrees.

@@ -115,6 +115,8 @@ const Match = (() => {
     if (!c.total || !/^\d+$/.test(c.num)) return 9; const f = n0(c.num).padStart(3, '0') + '/' + String(c.total).padStart(3, '0'), old = c.year < 2023 ? n0(c.num) + '/' + c.total : f; let best = 9;
     for (const t of new Set([f, old])) { const k = t.indexOf('/'); if (t.length < 6) continue; for (let i = k; i < flat.length; i++) { let d = flat[i] === '/' ? 0 : /[0-9)]/.test(flat[i]) ? 1 : 9; for (let j = 0; j < t.length && d < best; j++) if (j !== k && flat[i - k + j] !== t[j]) d++; if (d < best) best = d; } } return best;
   }
+  // How much of a card's name is among some words read from it, 0 when none. Short words such as "ex" don't count.
+  function nameIn(c, list) { let v = 0; for (const w of words(c.name)) if (w.length >= 4 && list.some(x => dist(w, x, w.length >= 7 ? 2 : 1) <= (w.length >= 7 ? 2 : w.length >= 5 ? 1 : 0))) v += w.length; return v; }
   function near(f, flat) { const k = f.indexOf('/'); for (let i = 0; i + f.length <= flat.length; i++) { if (flat[i + k] !== '/') continue; let d = 0; for (let j = 0; j < f.length && d < 2; j++) if (j !== k && flat[i + j] !== f[j]) d++; if (d < 2) return true; } return false; }
 
   function search(q) {
@@ -124,6 +126,6 @@ const Match = (() => {
       .sort((a, b) => (b.key.startsWith(name) - a.key.startsWith(name)) || a.key.length - b.key.length || b.year - a.year).slice(0, 60);
   }
   const twins = c => cards.filter(x => x.key === c.key && x !== c).sort((a, b) => (b.g === c.g) - (a.g === c.g) || (b.sid === c.sid) - (a.sid === c.sid) || b.year - a.year);
-  return { load, tracker, search, twins, get: id => cards.find(c => c.id === id), NONE, sets: () => new Set(cards.map(c => c.sid)) };
+  return { load, tracker, search, twins, get: id => cards.find(c => c.id === id), NONE, plain, nameIn, all: () => cards, near: c => [c, ...twins(c)].slice(0, 30), sets: () => new Set(cards.map(c => c.sid)) };
 })();
 if (typeof module !== 'undefined') module.exports = Match;

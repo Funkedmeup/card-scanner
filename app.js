@@ -113,45 +113,120 @@ async function compareArt(m, seen, patient) { // returns {id: likeness}; keeps e
   for (const c of got) if (!(seen.get(c.id) < .3)) seen.set(c.id, Math.max(seen.get(c.id) ?? -1, Find.alike(clean.get(c.id), scan))); return seen;
 }
 
-/* Hands-free: keep looking, add up what each look reads, and drop the card into the tray once it is certain. The camera never stops. */
-const track = Match.tracker(); let turn = 0, missing = 0, looks = 0, latest = null, epoch = 0, likeness = new Map(), asked = '', slab = null, slabLooks = 0, still = null, hurry = 0;
-let last = null, sight = null; // the card just added, and the one being read now: what each looks like, so a swap is noticed
-const unread = () => { track.clear(); latest?.free?.(); latest = null; turn = looks = slabLooks = 0; slab = null; likeness = new Map(); $('match').hidden = true; };
-function fresh() { unread(); epoch++; missing = 0; hint(IDLE); }
+/* Hands-free. Every frame, the quick reader looks for the small number in the bottom corner. Once a number that really exists shows up,
+   the card's own picture (or its name) has to agree, and the card drops into the tray. If that gets nowhere, the slower text reader
+   works alongside, going through the whole card. The camera never stops. */
+let track = Match.tracker(), turn = 0, missing = 0, looks = 0, latest = null, epoch = 0, likeness = new Map(), asked = '', slab = null, slabLooks = 0, still = null;
+let outlined = 0, last = null, sight = null; // the card just added, and the one being read now: what each looks like, so a swap is noticed
+let seen = new Map(), glimpses = 0, busyRead = false, proof = null; // numbers seen on this card so far; whether the slow reader is at work; the check on the best number
+const unread = () => { track = Match.tracker(); latest?.free?.(); latest = null; turn = looks = slabLooks = glimpses = 0; slab = null; likeness = new Map(); seen = new Map(); proof = null; epoch++; $('match').hidden = true; };
+function fresh() { unread(); missing = 0; hint(IDLE); }
 function gloom() { const d = lx.getImageData(60, 60, 120, 120).data; let s = 0; for (let i = 0; i < d.length; i += 16) s += Math.max(d[i], d[i + 1], d[i + 2]); return s / (d.length / 16) < 88; } // is the middle of the last look dim?
 const stampOf = at => Find.view({ data: lx.getImageData(0, 0, Find.N, Find.N).data, width: Find.N, height: Find.N }, at.at.map(p => [p[0] * Find.N, p[1] * Find.N]));
 const wait = ms => new Promise(r => setTimeout(r, ms));
-(async () => {
-  try { await ready; await getCrew(); } catch { hint('Card reading didn’t start. Check your connection, then reopen the app.'); return; }
-  for (;;) try { // whatever goes wrong with one frame, the next one starts clean
-    if (!live || open() || document.hidden) { await wait(200); continue; }
-    const r = square(); if (!r) { await wait(150); continue; } const dark = gloom();
-    const side = Math.min(1700, r[2]), shot = canvas(side, side); shot.getContext('2d', { willReadFrequently: true }).drawImage($('video'), ...r, 0, 0, side, side);
-    const at = outline(shot, 0, 0, side, side); trace(at);
-    if (!at || at.score < 1.45) { shot.width = 0; still = null; if (++missing > 1 && last) last.away = true; if (missing > 4) { asked = ''; if (looks) unread(); hint(last && tray.length ? NEXT : IDLE); } await wait(90); continue; }
-    missing = 0;
-    // Wait for the hand to settle: a blurred look costs a second and reads nothing.
-    const spot = at.at.flat(), moved = !still || spot.some((v, i) => Math.abs(v - still[i]) > .06); still = spot; if (moved && hurry < 2) { hurry++; shot.width = 0; await wait(40); continue; } hurry = 0;
-    // The card just added is still lying there: rest until it moves away or another one covers it. A card swapped halfway through starts afresh.
-    const face = stampOf(at), old = last && !last.away ? last : looks ? sight : null;
-    if (old?.face) { const v = Find.alike(old.face.ref, face.shot); if (v > .58) { old.off = 0; if (v > .7) old.face = face; if (old === last) { shot.width = 0; hint(NEXT); await wait(90); continue; } } else if (++old.off < 2) { shot.width = 0; await wait(40); continue; } else if (old !== last) unread(); }
-    if (!looks) sight = { face, off: 0 };
-    const mine = epoch; let m;
-    try { m = await look(shot, at, track, turn++); } catch { shot.width = 0; await wait(400); continue; }
-    if (mine !== epoch || open() || !live) { m.free(); continue; } looks++;
-    if (m.named && !m.sure) { if (likeness.key !== m.list[0].key) { likeness = new Map(); likeness.key = m.list[0].key; } priceSoon(m.list[0].id); const s = await compareArt(m, likeness).catch(() => null); if (mine !== epoch || open() || !live) { m.free(); continue; } if (s) Object.assign(m, track.see(s)); }
-    latest?.free(); latest = m; if (m.slab && !(slab?.sure && !m.slab.sure)) slab = m.slab;
-    if (m.japan) { hint('Japanese card. This app only has English cards so far'); continue; }
+let quick = false; const wakeNumber = (async () => { try { const f = n => fetch(n).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }), [w, b] = await Promise.all([f('number.wasm'), f('number.bin')]); await Num.start(w, b); await ready; Num.load(Match.all()); Num.read(new Float32Array(336 * 208), 208, 336); quick = true; } catch {} })(); // without it, the slow reader does everything
+/* Where to look: [left edge, top edge, size the card is brought to]. Newer cards have the number at the left, older ones at the right.
+   "Low" is for when the bar above the number was taken for the bottom of the card. */
+const VIEWS = [[.07, .9, 1100], [0, .97, 800], [.7, .84, 1100], [0, .89, 800], [.7, .86, 820]];
+const CW = 336, CH = 208, cornerPx = new Uint8ClampedArray(CW * CH * 4), cornerGrey = new Float32Array(CW * CH);
+function corner(shot, quad, [u, v, size]) {
+  const n = shot.width, q = Find.part(quad.map(p => [p[0] * n, p[1] * n]), u, v, u + CW / size, v + CH / size / 1.397), xs = q.map(p => p[0]), ys = q.map(p => p[1]), x = Math.max(0, Math.floor(Math.min(...xs)) - 1), y = Math.max(0, Math.floor(Math.min(...ys)) - 1), w = Math.min(n, Math.ceil(Math.max(...xs)) + 2) - x, h = Math.min(n, Math.ceil(Math.max(...ys)) + 2) - y; if (w < 40 || h < 20) return null;
+  Find.flatten({ data: shot.getContext('2d', { willReadFrequently: true }).getImageData(x, y, w, h).data, width: w, height: h }, q.map(p => [p[0] - x, p[1] - y]), CW, CH, cornerPx); for (let i = 0; i < cornerGrey.length; i++) cornerGrey[i] = cornerPx[i * 4] * .3 + cornerPx[i * 4 + 1] * .59 + cornerPx[i * 4 + 2] * .11; return cornerGrey;
+}
+const bar = (shot, at) => { const n = shot.width; try { return Find.head({ data: shot.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, n, n >> 1).data, width: n, height: n >> 1 }, at.at.map(p => [p[0] * n, p[1] * n]), 0); } catch { return null; } }; // the name bar, for the text reader
+/* One quick look. Adds up how sure each number is over the frames, and returns the leader once it is worth checking. */
+let order = [0, 1, 2, 3, 4]; // the places to look, the one that worked last first
+function glimpse(shot, at) {
+  const k = glimpses++, tries = k % 2 ? [order[0], ...order.slice(3)] : order.slice(0, 3); // two frames cover every place
+  for (const v of tries) {
+    const quad = k % 4 > 1 && at.other ? at.other : at.at, g = corner(shot, quad, VIEWS[v]); if (!g) continue; const got = Num.read(g, CH, CW);
+    for (const [s, p] of got) { const e = seen.get(s) || { sum: 0, n: 0, top: 0 }; e.sum += p; e.n++; e.top = Math.max(e.top, p); seen.set(s, e); }
+    if (got[0]?.[1] > .5) { order = [v, ...order.filter(x => x !== v)]; break; }
+  }
+  const l = [...seen].sort((a, b) => b[1].sum - a[1].sum), a = l[0]; return a && a[1].sum > .35 && (!l[1] || a[1].sum > l[1][1].sum * 2) ? { s: a[0], ...a[1] } : null;
+}
+/* Which card with this number is it? Its picture has to look like the one in view, or its name has to be readable. Returns the card, or null when nothing fits. */
+async function prove(best, view, mine, bar) {
+  const cards = Num.cards(best.s); if (cards.length === 1) priceSoon(cards[0].id).catch(() => {});
+  const byPicture = (async () => {
+    const refs = await Promise.all(cards.map(cleanArt)); if (mine !== epoch) return null;
+    const fits = cards.map((c, i) => ({ c, v: refs[i] ? Find.alike(refs[i], view.shot) : null })).filter(x => x.v != null).sort((a, b) => b.v - a.v), f = fits[0], need = best.sum > 1.6 ? .3 : best.sum > .8 ? .36 : .46; if (!f) return null; // the same card scores about .7, a different one about .15
+    return f.v > (fits.length < cards.length ? .6 : need) && (!fits[1] || f.v > fits[1].v + .06) ? f.c : null;
+  })().catch(() => null);
+  const byName = (async () => {
+    if (!bar) return null; const words = (await readers[0](bar)).lines.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z]{3,}/g) || []; if (mine !== epoch) return null;
+    const fits = cards.map(c => ({ c, v: Match.nameIn(c, words) })).filter(x => x.v).sort((a, b) => b.v - a.v); return fits[0] && (!fits[1] || (fits[0].v > fits[1].v && Match.plain(fits[0].c.name) !== Match.plain(fits[1].c.name))) ? fits[0].c : null;
+  })().catch(() => null);
+  const one = await Promise.race([byPicture.then(c => c || byName), byName.then(c => c || byPicture)]); return { card: one };
+}
+function land(c, g, face, shot, at) { // into the tray, and look for a grading label while the card is still there
+  guesses = Match.near(c); const mine = shot, q = at?.at; add(c, g, face); trace(null); if (last && !g) last.label = 3; unread();
+  if (mine && q) setTimeout(() => { try { const n = mine.width, src = mine.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, n, n), w = 720, h = 1006, d = new Uint8ClampedArray(w * h * 4); Find.flatten(src, Find.part(q.map(p => [p[0] * n, p[1] * n]), -.02, -.02, 1.02, 1.02), w, h, d); keepShot(c.id, picture({ data: d, width: w, height: h })); } catch {} mine.width = 0; }, 350);
+}
+const refused = new Map(); // cards taken back moments ago
+async function recheck(entry, c, view) {
+  const r = await cleanArt(c).catch(() => null); if (!r || Find.alike(r, view.shot) > .25 || !tray.includes(entry) || entry.qty > 1 || entry.own) return;
+  refused.set(c.id, performance.now()); tray = tray.filter(x => x !== entry); saveTray(); drawTray(); $('toast').hidden = true; if (last?.entry === entry) { last = null; unread(); }
+}
+/* A graded card is priced by its grade, so the space above a card just added is checked for a label. */
+async function checkLabel(shot, at) {
+  const l = last; if (!l?.entry || !(l.label > 0) || l.reading) return false; l.reading = true; l.label--;
+  try {
+    const n = shot.width, src = shot.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, n, n), q = at.at.map(p => [p[0] * n, p[1] * n]), box = [q, Find.part(q, 0, .1, 1, 1)]; if (Find.busy(src, q) < .045 && l.label < 2) { l.label = 0; return false; }
+    const t = (await readers[1](Grade.strip(src, box[0]))).lines, g = Grade.parse(t), c = l.entry; if (last !== l || !tray.includes(c) || c.grade || c.own) return true;
+    if (Grade.hints(t) && Grade.japanese(t)) { tray = tray.filter(x => x !== c); saveTray(); drawTray(); hint('Japanese card. This app only has English cards so far'); l.label = 0; }
+    else if (g?.sure || (g && !l.label)) { c.grade = { by: g.by, score: g.sure ? g.score : '', cert: g.cert }; l.key = keyOf(c); l.label = 0; toast(c, '', 'Undo', () => drop(c)); fill(c); } else if (!g && !Grade.hints(t) && l.label < 2) l.label = 0;
+  } catch {} finally { l.reading = false; shot.width = 0; } return true;
+}
+/* The slow reader's verdict on the whole card. */
+async function study(shot, at, face) {
+  busyRead = true; const mine = epoch, t = track; let m, kept = false;
+  try {
+    m = await look(shot, at, t, turn++); if (mine !== epoch || open() || !live) return; looks++;
+    const lead = [...seen].sort((a, b) => b[1].sum - a[1].sum)[0]; if (lead && lead[1].sum > .6) Object.assign(m, t.add([], lead[0], true));
+    if (m.named && !m.sure) { if (likeness.key !== m.list[0].key) { likeness = new Map(); likeness.key = m.list[0].key; } priceSoon(m.list[0].id).catch(() => {}); const s = await compareArt(m, likeness).catch(() => null); if (mine !== epoch || open() || !live) return; if (s) Object.assign(m, t.see(s)); }
+    latest?.free(); latest = m; kept = true; if (m.slab && !(slab?.sure && !m.slab.sure)) slab = m.slab;
+    if (m.japan) return hint('Japanese card. This app only has English cards so far');
     if (m.sure) {
-      const c = m.list[0]; if ((m.maybe || slab) && !slab?.sure && ++slabLooks < 4) { hint(`${c.name}. Reading the grade…`); continue; } // a slab whose label isn't clear yet
-      const g = slab ? { by: slab.by, score: slab.sure ? slab.score : '', cert: slab.cert } : null; if (last && !last.away && (last.key === keyOf({ id: c.id, grade: g }) || (!last.face && last.any === c.key))) { last.face = face; last.off = 0; unread(); continue; }
-      guesses = m.list; keepShot(c.id, m.photo()); add(c, g, face); trace(null); unread(); continue;
+      const c = m.list[0]; if ((m.maybe || slab) && !slab?.sure && ++slabLooks < 4) return hint(`${c.name}. Reading the grade…`); // a slab whose label isn't clear yet
+      const g = slab ? { by: slab.by, score: slab.sure ? slab.score : '', cert: slab.cert } : null; if (same2(c, g)) { last.face = face; last.off = 0; return unread(); }
+      const p = m.photo(); guesses = m.list; keepShot(c.id, p); add(c, g, face); trace(null); return unread();
     }
     // Still the name of the card just added: most likely it is lying in the pile behind this one. Start again rather than get stuck on it.
-    if (m.named && last?.any === m.list[0].key && (last.again = (last.again || 0) + 1) < 4) { hint('Reading…'); unread(); continue; }
-    hint(m.named ? `${m.list[0].name}, which version?` : dark && looks > 1 && !$('torch').hidden && $('torch').getAttribute('aria-pressed') !== 'true' ? 'It’s dark. Tap the bolt for light' : looks < 3 ? 'Reading…' : looks < 7 ? 'Tilt it a little to move the glare' : 'Move back a bit until the print is sharp');
-    if (m.named && looks >= 5 && asked !== m.list[0].key && last?.any !== m.list[0].key) { asked = m.list[0].key; $('match').click(); continue; } // can't tell the printings apart: show them
+    if (m.named && last?.any === m.list[0].key && (last.again = (last.again || 0) + 1) < 4) { hint('Reading…'); return unread(); }
+    hint(m.named ? `${m.list[0].name}, which version?` : gloom() && looks > 1 && !$('torch').hidden && $('torch').getAttribute('aria-pressed') !== 'true' ? 'It’s dark. Tap the bolt for light' : looks < 3 ? 'Reading…' : 'Keep the bottom left corner clear and sharp');
+    if (m.named && looks >= 5 && asked !== m.list[0].key && last?.any !== m.list[0].key) { asked = m.list[0].key; return $('match').click(); } // can't tell the printings apart: show them
     $('match').hidden = !(looks >= 3 && (m.likely || looks >= 9)); $('match').textContent = m.likely ? `Pick the ${m.list[0].name}` : 'Find it myself';
+  } catch (e) { console.error('look', e); await wait(300); } finally { if (!kept) shot.width = 0; busyRead = false; }
+}
+const same2 = (c, g) => last && !last.away && (last.key === keyOf({ id: c.id, grade: g }) || (last.any === c.key && (!last.face || last.entry?.id === c.id))); // the card just added, still in view
+(async () => {
+  try { await ready; } catch { hint('The card list didn’t load. Check your connection, then reopen the app.'); return; }
+  await wakeNumber; const text = getCrew(); if (!quick) try { await text; } catch { hint('Card reading didn’t start. Check your connection, then reopen the app.'); return; } text.catch(() => {});
+  for (;;) try { // whatever goes wrong with one frame, the next one starts clean
+    if (!live || open() || document.hidden) { await wait(200); continue; }
+    const r = square(); if (!r) { await wait(150); continue; }
+    const side = Math.min(1700, r[2]), shot = canvas(side, side); shot.getContext('2d', { willReadFrequently: true }).drawImage($('video'), ...r, 0, 0, side, side);
+    const at = outline(shot, 0, 0, side, side); trace(at); outlined = performance.now();
+    if (!at || at.score < 1.45) { shot.width = 0; still = null; if (++missing > 1 && last) last.away = true; if (missing > 4) { asked = ''; if (looks || glimpses) unread(); hint(last && tray.length ? NEXT : IDLE); } await wait(40); continue; }
+    missing = 0; const spot = at.at.flat(), moved = !still || spot.some((v, i) => Math.abs(v - still[i]) > .06); still = spot;
+    // The card just added is still lying there: rest until it moves away or another one covers it. A card swapped halfway through starts afresh.
+    const face = stampOf(at), old = last && !last.away ? last : looks || glimpses ? sight : null;
+    if (old?.face) { const v = Find.alike(old.face.ref, face.shot); if (v > .58) { old.off = 0; if (v > .7) old.face = face; if (old === last) { hint(NEXT); if (!(last.label > 0) || moved || last.reading) shot.width = 0; else checkLabel(shot, at).then(x => { if (!x) shot.width = 0; }); await wait(70); continue; } } else if (++old.off < 2) { shot.width = 0; await wait(20); continue; } else if (old !== last) unread(); }
+    if (!looks && !glimpses) { sight = { face, off: 0 }; hint('Reading…'); }
+    if (quick) {
+      const best = glimpse(shot, at), mine = epoch;
+      if (best && (!proof || proof.s !== best.s || (proof.done && best.sum > proof.sum + .5))) {
+        const p = proof = { s: best.s, sum: best.sum, done: false }; prove(best, face, mine, busyRead ? null : bar(shot, at)).then(x => { p.done = true; if (mine === epoch && proof === p) p.card = x?.card || null; }).catch(() => { p.done = true; });
+        await Promise.race([wait(120), (async () => { while (!p.done && mine === epoch) await wait(15); })()]);
+      }
+      // Read clearly in two frames, and only one card has that number: no need to wait for the picture. It is checked right after, and the card taken back if it doesn't match.
+      const only = mine === epoch && !proof?.card && best && best.n > 1 && best.sum > 1.5 && Num.cards(best.s).length === 1 ? Num.cards(best.s)[0] : null;
+      if (only && last?.any !== only.key && !(refused.get(only.id) > performance.now() - 6000)) { land(only, null, face, shot, at); recheck(last.entry, only, face); continue; }
+      if (mine === epoch && proof?.card) { const c = proof.card; if (same2(c, null)) { last.face = face; last.off = 0; unread(); shot.width = 0; } else land(c, null, face, shot, at); continue; }
+    }
+    if (!busyRead && !moved && (!quick || glimpses > 4)) study(shot, at, face); else shot.width = 0;
+    await wait(quick ? 10 : 60);
   } catch (e) { console.error('scan', e); unread(); await wait(300); }
 })();
 $('match').onclick = () => { const m = latest, g = slab && { by: slab.by, score: slab.sure ? slab.score : '', cert: slab.cert }; if (m?.likely) { const p = m.photo(); for (const c of m.list.slice(0, 12)) keepShot(c.id, p); choose(m.list.filter(c => c.key === m.list[0].key), c => { asked = c.key; show(null); add(c, g, null); }); } else find(); };
@@ -160,7 +235,8 @@ let goal = null, now = null;
 let maybe = null; // a jump has to show up twice before the outline follows it
 function trace(at) { const to = at && at.score >= 1.45 ? at.at.flat().map(v => v * 100) : null, far = (a, b) => a.some((v, i) => Math.abs(v - b[i]) > 5); if (to && goal && far(to, goal) && !(maybe && !far(to, maybe))) { maybe = to; return; } maybe = null; goal = to; $('guide').classList.toggle('on', !!goal); if (!goal) now = null; else if (!now) { now = [...goal]; glide(); } }
 function glide() { if (!now || !goal) return; let far = 0; now = now.map((v, i) => { const d = goal[i] - v; far = Math.max(far, Math.abs(d)); return v + d * .22; }); $('trace').setAttribute('points', now.map(v => v.toFixed(2)).join(' ')); requestAnimationFrame(glide); }
-setInterval(() => { if (!live || open() || document.hidden) return; const r = square(); if (r) trace(outline($('video'), ...r)); }, 260);
+setInterval(() => { if (!live || open() || document.hidden || performance.now() - outlined < 400) return; // the scan loop usually keeps the outline fresh by itself
+  const r = square(); if (r) trace(outline($('video'), ...r)); }, 260);
 
 /* A photo from the library goes through the same steps. */
 async function readPhoto(img) {

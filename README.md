@@ -1,1 +1,14 @@
 # card-scanner
+
+A phone web app that opens the camera, reads a Pokémon card and shows its current market price.
+
+Open it at https://funkedmeup.github.io/card-scanner/
+
+## Where prices come from
+
+- Prices are requested from [TCGdex](https://tcgdex.dev), a free card database, each time a card is looked up.
+- TCGdex passes on the TCGplayer market price in US dollars. This is the price shown whenever there is one.
+- If TCGplayer has no price for a card, the app shows Cardmarket's European price.
+- Prices are converted to Canadian dollars with the daily rate from [Frankfurter](https://frankfurter.dev).
+
+Card reading happens on the phone with Tesseract. Saved cards stay on the phone.

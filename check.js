@@ -82,7 +82,7 @@ $('compare').onclick = () => { $('ckForm').hidden = true; getRates(); show('chec
 $('ckBack').onclick = () => { show('result'); draw(); };
 
 /* The picture to share. Hand-entered prices are labelled as such, so the reader knows. */
-function picture(c) {
+function summaryImage(c) {
   const s = summary(c), W = 1080, P = 72, cv = document.createElement('canvas'), q = cv.getContext('2d'), F = (w, z) => { q.font = `${w} ${z}px -apple-system,system-ui,"Segoe UI",Roboto,sans-serif`; };
   const wrap = (t, w) => { const L = ['']; for (const x of t.split(' ')) { const n = (L.at(-1) + ' ' + x).trim(); if (q.measureText(n).width > w && L.at(-1)) L.push(x); else L[L.length - 1] = n; } return L; };
   const paint = real => {
@@ -101,7 +101,7 @@ function picture(c) {
   cv.width = W; cv.height = 100; const h = paint(false); cv.height = Math.ceil(h); paint(true); return cv;
 }
 $('ckShare').onclick = async () => {
-  const b = await new Promise(r => picture(card).toBlob(r, 'image/png')); if (!b) return;
+  const b = await new Promise(r => summaryImage(card).toBlob(r, 'image/png')); if (!b) return;
   const f = new File([b], 'price-check.png', { type: 'image/png' });
   if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const r = new FileReader(); r.onload = () => { $('ckImg').src = r.result; $('ckImg').hidden = false; $('ckImg').scrollIntoView({ block: 'center' }); $('ckSum').textContent = 'Press and hold the picture to save or send it.'; }; r.readAsDataURL(b);

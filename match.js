@@ -1,76 +1,98 @@
-// Turns the text read from a card into a ranked list of cards from cards.json.
-// cards.json: [[setId, setName, printedTotal, year, setCode, [[number, name], ...]], ...]
+// Works out which card is in view from any text that can be read on it: name, attacks,
+// rules, flavour text, artist and number. No single part has to be readable.
+//
+// cards.json: [[setId, setName, printedTotal, year, setCode, [[number, name], ...], seriesId], ...]
+// text.json:  v = every word used on cards, df = how many cards use it, g = text group of each card (in cards.json order),
+//             t = per text group [hp, small print, artist, attacks and abilities, name], each a list of gaps between word numbers
 const Match = (() => {
-  let cards = [], byName = new Map(), byPair = new Map(), byCode = new Map();
-  const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const WEIGHT = [1, 1.3, 2, 2.6]; // small print, artist, attacks and abilities, name
+  let cards = [], vocab = new Map(), idf = [], byLen = [], post = [], total = [], hps = [], groupCards = [], seen = new Map(), byKey = new Map();
+  const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']s?\b/g, ' ');
+  const plain = s => fold(s).replace(/[^a-z0-9]+/g, '');
+  const words = s => (fold(s).match(/[a-z]+/g) || []).filter(w => w.length > 1);
   const n0 = s => String(s).toUpperCase().replace(/^([A-Z]*)0+(?=\d)/, '$1');
-  const push = (m, k, v) => m.has(k) ? m.get(k).push(v) : m.set(k, [v]);
 
-  function load(sets) {
-    for (const [sid, set, total, year, code, list] of sets) for (const [num, name] of list) {
-      const c = { id: sid + '-' + num, sid, set, total, year, code, num, name, key: plain(name) };
-      cards.push(c); push(byName, c.key, c); push(byPair, n0(num) + '/' + total, c);
-      if (/^[A-Z]+\d+$/i.test(num)) push(byCode, n0(num), c);
-    }
+  function load(sets, text) {
+    const from = cards.length;
+    for (const [sid, set, tot, year, code, list, series] of sets) for (const [num, name] of list) cards.push({ id: sid + '-' + num, sid, set, total: tot, year, code, num, name, series, key: plain(name) });
+    for (let i = from; i < cards.length; i++) { const c = cards[i]; byKey.has(c.key) ? byKey.get(c.key).push(c) : byKey.set(c.key, [c]); }
+    if (!text) { for (let i = from; i < cards.length; i++) { const g = total.length; total.push(0); hps.push(0); groupCards.push([cards[i]]); cards[i].g = g; for (const w of new Set(words(cards[i].name))) link(w, g, 3); } return; } // sets newer than the text file: name only
+    text.v.split(' ').forEach((w, i) => { vocab.set(w, i); idf[i] = Math.log(text.g.length / text.df[i]); post[i] = []; (byLen[w.length] ??= []).push(w); });
+    text.t.forEach(([hp, ...parts], g) => { hps[g] = hp; total[g] = 0; groupCards[g] = []; parts.forEach((d, k) => { let p = 0; for (const x of d) { p += x; post[p].push(g * 4 + k); total[g] += idf[p] * WEIGHT[k]; } }); });
+    text.g.forEach((g, i) => { cards[i].g = g; groupCards[g].push(cards[i]); });
   }
-  // How well `name` appears somewhere inside `text`: 1 is exact, 0 is not at all.
-  function within(name, text) {
-    if (!name || !text) return 0;
-    if (text.includes(name)) return 1;
-    let row = new Array(text.length + 1).fill(0);
-    for (let i = 1; i <= name.length; i++) {
-      const next = [i];
-      for (let j = 1; j <= text.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (name[i - 1] === text[j - 1] ? 0 : 1));
-      row = next;
-    }
-    return 1 - Math.min(...row) / name.length;
+  function link(w, g, k) { let i = vocab.get(w); if (i == null) { i = idf.length; vocab.set(w, i); idf[i] = 9; post[i] = []; (byLen[w.length] ??= []).push(w); } post[i].push(g * 4 + k); total[g] += idf[i] * WEIGHT[k]; }
+
+  // Edit distance, giving up once it passes `max`.
+  function dist(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return 99; let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) { const next = [i]; let low = i; for (let j = 1; j <= b.length; j++) { const v = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); next[j] = v; if (v < low) low = v; } if (low > max) return 99; row = next; }
+    return row[b.length];
   }
-  const digits = s => s.toUpperCase().replace(/[OQ]/g, '0').replace(/[IL|]/g, '1').replace(/S/g, '5').replace(/B/g, '8');
-  function pairs(text) {
-    const out = new Set(), t = text.toUpperCase().replace(/[ \t]*([\/\\])[ \t]*/g, '/');
-    for (const m of t.matchAll(/([A-Z]{0,3}[0-9OQILSB|]{1,3})\/([A-Z]{0,3}[0-9OQILSB|]{2,3})/g)) {
-      const pre = m[1].match(/^(TG|GG|SV|RC|SH|H)(?=\d)/)?.[0] || '';
-      out.add(n0(pre + digits(m[1].slice(pre.length))) + '/' + +(digits(m[2]).replace(/\D/g, '')));
-    }
-    return out;
+  // The card word a read word most likely is: [[word number, sureness], ...]
+  function lookup(w) {
+    if (seen.has(w)) return seen.get(w); let out = [];
+    if (vocab.has(w)) out = [[vocab.get(w), 1]];
+    else if (w.length >= 5) { const max = w.length >= 9 ? 2 : 1; let best = max + 1; for (let n = w.length - max; n <= w.length + max; n++) for (const v of byLen[n] || []) { const d = dist(w, v, Math.min(best, max)); if (d < best) { best = d; out = []; } if (d === best && d <= max) out.push(vocab.get(v)); } out = out.length && out.length <= 4 ? out.map(i => [i, (best === 1 ? .7 : .5) / out.length]) : []; }
+    if (seen.size > 6000) seen.clear(); seen.set(w, out); return out;
   }
-  // top: text from the name line; foot: text from the bottom line
-  function rank(top, foot) {
-    const text = plain(top).slice(0, 160), got = new Map(), P = pairs(foot), words = foot.toUpperCase().match(/[A-Z0-9]+/g) || [];
-    const hit = (c, pts, why) => { const g = got.get(c.id) || { c, pts: 0 }; g.pts += pts; g[why] = true; got.set(c.id, g); };
-    for (const p of P) for (const c of byPair.get(p) || []) hit(c, 5, 'pair');
-    for (const w of words) for (const c of byCode.get(n0(w)) || []) hit(c, 4, 'pair');
-    const nums = new Set([...P].map(p => p.split('/')[0]));
-    for (const [key, list] of byName) {
-      const s = within(key, text); if (s < .6) { for (const c of list) if (got.has(c.id)) got.get(c.id).sim = s; continue; }
-      const w = s * (1.6 + Math.min(key.length, 14) * .17);
-      for (const c of list) { hit(c, w, 'named'); got.get(c.id).sim = s; if (nums.has(n0(c.num))) hit(c, 1.5, 'num'); if (c.code && words.includes(c.code)) hit(c, 1.5, 'code'); }
+  const digits = s => s.toUpperCase().replace(/[OQD]/g, '0').replace(/[IL|]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2');
+
+  /* Evidence builds up over several camera frames, then fades, so one bad frame can't decide anything. */
+  function tracker() {
+    let frames = [];
+    function add(list, extra = '') { // list: [[text, confidence 0-100], ...]; extra: text from a closer look at the number
+      const w = new Map(), nums = new Set();
+      for (const [t, c] of list) { for (const x of words(t)) for (const [i, q] of lookup(x)) w.set(i, Math.max(w.get(i) || 0, q * (c > 60 ? 1 : .75))); for (const n of t.match(/\d+/g) || []) nums.add(+n); }
+      frames.push({ w, nums, raw: list.map(x => x[0]).join(' ') + '\n' + extra }); if (frames.length > 6) frames.shift(); return result();
     }
-    if (!P.size) { // slash missed ("4102") or read as another character ("41102") for 4/102: trusted only when the name agrees
-      const tries = new Set();
-      for (const m of foot.toUpperCase().matchAll(/(?<![A-Z0-9])\d{1,3}[\dIL|T]\d{1,4}(?!\d)/g)) {
-        if (/^(19|20)\d\d$/.test(m[0])) continue;
-        for (let i = 1; i <= 3; i++) for (const skip of [0, 1]) {
-          const a = m[0].slice(0, i), b = m[0].slice(i + skip);
-          if (/^\d+$/.test(a) && /^\d{2,3}$/.test(b) && (!skip || /[17ILT|]/.test(m[0][i]))) tries.add(n0(a) + '/' + +b);
-        }
-      }
-      for (const p of tries) for (const c of byPair.get(p) || []) if (got.get(c.id)?.sim >= .75) hit(c, 4, 'pair');
+    function result() {
+      const w = new Map(), nums = new Map(); let raw = '';
+      for (const f of frames) { for (const [i, q] of f.w) w.set(i, 1 - (1 - (w.get(i) || 0)) * (1 - q * .85)); for (const n of f.nums) nums.set(n, 1); raw += '\n' + f.raw; }
+      const s = new Map(), strong = new Map(); for (const [i, q] of w) for (const p of post[i]) { const g = p >> 2, v = q * idf[i] * WEIGHT[p & 3]; s.set(g, (s.get(g) || 0) + v); if (p & 3) strong.set(g, (strong.get(g) || 0) + v); }
+      let tops = [...s].map(([g, v]) => [g, v * (.4 + .6 * Math.min(1, v / total[g])) + (hps[g] && nums.has(hps[g]) ? 3 : 0), v / total[g]]).sort((a, b) => b[1] - a[1]).slice(0, 60);
+      if (!tops.length) return { sure: false, list: [] };
+      const flat = digits(raw.replace(/[ \t]+/g, '')), upper = raw.toUpperCase(), all = [];
+      const put = (c, v) => all.push({ c, text: v, own: strong.get(c.g) || 0, no: number(c, flat, upper), pts: 0 });
+      for (const [g, v] of tops) { if (v < tops[0][1] * .45) break; for (const c of groupCards[g]) put(c, v); }
+      // Bring in every printing of the leading cards, so the number can pick between them all.
+      const keys = new Set(all.slice(0, 12).map(x => x.c.key)), had = new Set(all.map(x => x.c)); for (const k of keys) for (const c of byKey.get(k)) if (!had.has(c)) put(c, s.get(c.g) || 0);
+      // Printings of one card share their wording, so between them the number counts most and the wording little.
+      const best = new Map(), bestOwn = new Map(); for (const a of all) { best.set(a.c.key, Math.max(best.get(a.c.key) || 0, a.text)); bestOwn.set(a.c.key, Math.max(bestOwn.get(a.c.key) || 0, a.own)); }
+      // Between printings, attacks and artist matter; flavour text is often reused or missing from the list, so it hardly does.
+      for (const a of all) { const t = best.get(a.c.key); a.pts = t - Math.max(0, t - a.text) * .12 - (bestOwn.get(a.c.key) - a.own) * .5 + a.no; } all.sort((a, b) => b.pts - a.pts || b.c.year - a.c.year);
+      const a = all[0], b = all[1], gap = b ? a.pts - b.pts : 99, rival = all.find(x => x.c.key !== a.c.key), clear = !rival || a.pts - rival.pts > Math.max(7, a.pts * .15);
+      const kin = all.filter(x => x !== a && x.c.key === a.c.key && x.own > a.own - 12);
+      // Sure means the wording stands out from every other card, and the number (or there being no other printing) settles which printing it is.
+      const named = clear && best.get(a.c.key) >= 18, sure = named && gap > 4 && (a.no >= 9 || (a.no >= 6 && kin.every(x => x.no < a.no - 4)) || !kin.length || (gap > 9 && a.text > 40));
+      const eras = new Set(all.filter(x => x.c.key === a.c.key).map(x => x.c.year >= 2017 ? 'left' : 'right')), side = named && eras.size === 1 ? [...eras][0] : ''; // which corner holds the number
+      return { sure, named, side, list: all.slice(0, 24).map(x => x.c), top: all.slice(0, 5) };
     }
-    // If some other name fits the text clearly better, the number was probably misread.
-    const clearest = Math.max(0, ...[...got.values()].filter(x => x.named && x.c.key.length > 3).map(x => x.sim));
-    const all = [...got.values()].sort((a, b) => b.pts - a.pts || b.c.year - a.c.year);
-    const a = all[0], b = all[1];
-    const sure = !!a && a.sim > clearest - .15 && ((a.pair && a.sim >= .6) || (a.named && a.num && a.code)) && (!b || a.pts - b.pts > .3);
-    return { sure, list: all.slice(0, 30).map(x => x.c) };
+    return { add, result, peek(list) { const keep = frames.slice(), r = add(list); frames = keep; return r; }, clear() { frames = []; }, get size() { return frames.length; } };
   }
+  // How well this one card's printed number shows up in what was read.
+  const cache = new Map();
+  function number(c, flat, upper) {
+    let s = 0; if (c.code && new RegExp(`(^|[^A-Z])${c.code.replace(/\W/g, '.')}(EN|[^A-Z]|$)`).test(upper)) s += 4;
+    if (/^[A-Z]+\d/i.test(c.num)) return s + (upper.replace(/\s/g, '').includes(c.num.toUpperCase()) ? 14 : 0);
+    if (!c.total || !/^\d+$/.test(c.num)) return s;
+    const a = n0(c.num), t = String(c.total), A = a.padStart(3, '0'), T = t.padStart(3, '0'); let best = 0;
+    for (const [x, y] of new Set([[a, t], [A, T]])) {
+      if (new RegExp(`(^|[^0-9])${x}/${y}([^0-9]|$)`).test(flat)) return s + 14;
+      if (new RegExp(`(^|[^0-9])${x}[17]?${y}([^0-9]|$)`).test(flat)) best = Math.max(best, x.length + y.length >= 5 ? 11 : 9); // slash misread
+      else if (x.length + y.length >= 6) { if (new RegExp(`${x}[/17]${y}`).test(flat)) best = Math.max(best, 9); else if (near(x + '/' + y, flat)) best = Math.max(best, 5); }
+    }
+    return s + best;
+  }
+  function near(f, flat) { const k = f.indexOf('/'); for (let i = 0; i + f.length <= flat.length; i++) { if (!'/71'.includes(flat[i + k])) continue; let d = 0; for (let j = 0; j < f.length && d < 2; j++) if (j !== k && flat[i + j] !== f[j]) d++; if (d < 2) return true; } return false; }
+
   function search(q) {
     const parts = q.trim().split(/\s+/), num = parts.length > 1 || /^\d|\//.test(q) ? parts.filter(p => /\d/.test(p)) : [], name = plain(parts.filter(p => !num.includes(p)).join(''));
-    if (!name && !num.length) return [];
-    const [n, t] = (num[0] || '').split('/');
+    if (!name && !num.length) return []; const [n, t] = (num[0] || '').split('/');
     return cards.filter(c => (!name || c.key.includes(name) || plain(c.set).includes(name)) && (!n || n0(c.num) === n0(n)) && (!t || c.total === +t))
       .sort((a, b) => (b.key.startsWith(name) - a.key.startsWith(name)) || a.key.length - b.key.length || b.year - a.year).slice(0, 60);
   }
-  return { load, rank, search, get: id => cards.find(c => c.id === id), sets: () => new Set(cards.map(c => c.sid)) };
+  const twins = c => cards.filter(x => x.key === c.key && x !== c).sort((a, b) => (b.g === c.g) - (a.g === c.g) || (b.sid === c.sid) - (a.sid === c.sid) || b.year - a.year);
+  return { load, tracker, search, twins, get: id => cards.find(c => c.id === id), sets: () => new Set(cards.map(c => c.sid)) };
 })();
 if (typeof module !== 'undefined') module.exports = Match;

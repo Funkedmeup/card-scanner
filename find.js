@@ -1,0 +1,83 @@
+// Finds a card's four corners in a picture, then flattens it as if seen straight on.
+const Find = (() => {
+  const N = 240;
+  /* px: RGBA pixels of a square N x N picture. Returns corners [tl, tr, br, bl] as fractions of the square, or null. */
+  function corners(px) {
+    const g = [new Float32Array(N * N), new Float32Array(N * N)], blur = new Float32Array(N * N * 3);
+    for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) for (let c = 0; c < 3; c++) { let s = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) s += px[((y + j) * N + x + i) * 4 + c]; blur[(y * N + x) * 3 + c] = s / 9; }
+    for (let y = 2; y < N - 2; y++) for (let x = 2; x < N - 2; x++) { let a = 0, b = 0; for (let c = 0; c < 3; c++) { a = Math.max(a, Math.abs(blur[(y * N + x + 1) * 3 + c] - blur[(y * N + x - 1) * 3 + c])); b = Math.max(b, Math.abs(blur[((y + 1) * N + x) * 3 + c] - blur[((y - 1) * N + x) * 3 + c])); } g[0][y * N + x] = a > b * .7 ? Math.min(a, 40) : 0; g[1][y * N + x] = b > a * .7 ? Math.min(b, 40) : 0; }
+    // k 0: upright lines, by x at the top and bottom of the square; k 1: level lines, by y at its left and right
+    const lines = k => {
+      const G = g[k], H = 100, all = [], S = 44;
+      for (let a = 4; a < N - 4; a += 2) for (let b = Math.max(4, a - S); b < Math.min(N - 4, a + S); b += 2) { let s = 0; for (let t = 0; t < H; t++) { const p = Math.round(t * (N - 1) / (H - 1)), q = Math.round(a + (b - a) * t / (H - 1)); const v = k ? G[q * N + p] : G[p * N + q]; if (v > 7) s += v; } all.push([s, a, b]); }
+      all.sort((p, q) => q[0] - p[0]); const keep = []; for (const l of all) { if (keep.length >= 22) break; if (!keep.some(m => Math.abs(m[1] - l[1]) < 7 && Math.abs(m[2] - l[2]) < 7)) keep.push(l); } return keep;
+    };
+    const V = lines(0), R = lines(1), M = N - 1;
+    const meet = (v, h) => { const m = (v[2] - v[1]) / M, n = (h[2] - h[1]) / M, y = (h[1] + n * v[1]) / (1 - m * n); return [v[1] + m * y, y]; };
+    const side = (p, q, k) => { const L = 36; let s = 0, on = 0; for (let t = 1; t < L; t++) { const x = p[0] + (q[0] - p[0]) * t / L, y = p[1] + (q[1] - p[1]) * t / L; let v = 0; for (let d = -1; d < 2; d++) { const X = Math.round(k ? x : x + d), Y = Math.round(k ? y + d : y); if (X >= 0 && Y >= 0 && X < N && Y < N) v = Math.max(v, g[k][Y * N + X]); } if (v > 7) on++; s += v; } return on / L * .75 + Math.min(1, s / L / 26) * .25; };
+    const len = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]); let best = null; const tall = new Map();
+    for (const l of V) for (const r of V) {
+      const w = (r[1] + r[2] - l[1] - l[2]) / 2; if (w < 52 || w > 176) continue;
+      for (const t of R) for (const b of R) {
+        const h = (b[1] + b[2] - t[1] - t[2]) / 2; if (h < 84 || w / h < .6 || w / h > .81) continue;
+        const c = [meet(l, t), meet(r, t), meet(r, b), meet(l, b)]; if (c.some(p => p[0] < -6 || p[1] < -6 || p[0] > N + 5 || p[1] > N + 5)) continue;
+        const wt = len(c[0], c[1]), wb = len(c[3], c[2]), hl = len(c[0], c[3]), hr = len(c[1], c[2]); if (Math.min(wt, wb) / Math.max(wt, wb) < .78 || Math.min(hl, hr) / Math.max(hl, hr) < .8) continue;
+        const s = [side(c[0], c[3], 0), side(c[1], c[2], 0), side(c[0], c[1], 1), side(c[3], c[2], 1)], low = Math.min(...s); if (low < .45) continue;
+        const mid = [(c[0][0] + c[2][0]) / 2, (c[0][1] + c[2][1]) / 2], ar = (wt + wb) / (hl + hr);
+        const score = (s[0] + s[1] + s[2] + s[3]) / 4 + low * .5 + Math.min(h, 190) / 190 * .45 - Math.abs(ar - .716) * 2.4 - Math.hypot(mid[0] - N / 2, mid[1] - N / 2) / N * .5;
+        const k = t[1] + ',' + b[1], o = tall.get(k); if (!o || score > o.score) tall.set(k, { score, h, c }); if (!best || score > best.score) best = { score, h, c };
+      }
+    }
+    if (!best) return null; const frac = q => q.c.map(p => [p[0] / N, p[1] / N]);
+    // A second opinion: the best outline that is clearly taller, for when an inner line was taken for the bottom edge.
+    let other = null; for (const q of tall.values()) if (q.h > best.h * 1.07 && q.score > best.score - .35 && (!other || q.score > other.score)) other = q;
+    return { score: best.score, at: frac(best), other: other && frac(other) };
+  }
+  /* Flatten: src is {data, width, height}; quad in its pixels; returns RGBA pixels w x h. */
+  function flatten(src, q, w, h, out) {
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q, dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3, den = dx1 * dy2 - dx2 * dy1;
+    const G = (dx3 * dy2 - dx2 * dy3) / den, H = (dx1 * dy3 - dx3 * dy1) / den, a = x1 - x0 + G * x1, b = x3 - x0 + H * x3, d = y1 - y0 + G * y1, e = y3 - y0 + H * y3, S = src.data, W = src.width, L = src.height;
+    for (let j = 0, o = 0; j < h; j++) { const v = (j + .5) / h; for (let i = 0; i < w; i++, o += 4) { const u = (i + .5) / w, z = G * u + H * v + 1, X = Math.max(0, Math.min(W - 1.01, (a * u + b * v + x0) / z)), Y = Math.max(0, Math.min(L - 1.01, (d * u + e * v + y0) / z)), xi = X | 0, yi = Y | 0, fx = X - xi, fy = Y - yi, p = (yi * W + xi) * 4, r = p + W * 4; for (let c = 0; c < 3; c++) out[o + c] = (S[p + c] * (1 - fx) + S[p + 4 + c] * fx) * (1 - fy) + (S[r + c] * (1 - fx) + S[r + 4 + c] * fx) * fy; out[o + 3] = 255; } }
+    return out;
+  }
+  /* Even out glare and foil: each pixel against its surroundings. */
+  function even(px, w, h, r) {
+    const g = new Float32Array(w * h), I = new Float64Array((w + 1) * (h + 1)), Q = new Float64Array((w + 1) * (h + 1));
+    for (let i = 0; i < g.length; i++) g[i] = px[i * 4] * .3 + px[i * 4 + 1] * .59 + px[i * 4 + 2] * .11;
+    for (let y = 0; y < h; y++) { let a = 0, b = 0; for (let x = 0; x < w; x++) { const v = g[y * w + x]; a += v; b += v * v; const k = (y + 1) * (w + 1) + x + 1; I[k] = I[k - w - 1] + a; Q[k] = Q[k - w - 1] + b; } }
+    for (let y = 0; y < h; y++) { const t = Math.max(0, y - r), b = Math.min(h, y + r + 1); for (let x = 0; x < w; x++) { const l = Math.max(0, x - r), z = Math.min(w, x + r + 1), n = (b - t) * (z - l), A = t * (w + 1), B = b * (w + 1), m = (I[B + z] - I[B + l] - I[A + z] + I[A + l]) / n, s = Math.sqrt(Math.max(0, (Q[B + z] - Q[B + l] - Q[A + z] + Q[A + l]) / n - m * m)), v = Math.max(0, Math.min(255, 140 + (g[y * w + x] - m) / (s + 10) * 52)), o = (y * w + x) * 4; px[o] = px[o + 1] = px[o + 2] = v; } }
+    return px;
+  }
+  /* Keep only ink: thin strokes darker than what surrounds them (or lighter, for white print). Foil, artwork and glare drop out. */
+  function ink(px, w, h, r, light) {
+    const n = w * h, v = new Uint8Array(n), a = new Uint8Array(n), b = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { const k = i * 4; v[i] = light ? 255 - Math.min(px[k], px[k + 1], px[k + 2]) : Math.max(px[k], px[k + 1], px[k + 2]); }
+    const slide = (src, out, len, count, step, stride, up) => { // running max (or min) over 2r+1 samples along one direction
+      const q = new Int32Array(len + 1); for (let c = 0; c < count; c++) { let hd = 0, tl = 0; const o = c * stride; for (let i = 0; i < len + r; i++) { if (i < len) { const x = src[o + i * step]; while (tl > hd && (up ? src[o + q[tl - 1] * step] <= x : src[o + q[tl - 1] * step] >= x)) tl--; q[tl++] = i; } const j = i - r; if (j >= 0) { while (q[hd] < j - r) hd++; out[o + j * step] = src[o + q[hd] * step]; } } } };
+    slide(v, a, w, h, 1, w, true); slide(a, b, h, w, w, 1, true); slide(b, a, w, h, 1, w, false); slide(a, b, h, w, w, 1, false);
+    // strength of a stroke relative to how bright its surroundings are, so shade doesn't matter
+    for (let i = 0; i < n; i++) { const d = (b[i] - v[i]) / (b[i] + 24), t = Math.max(0, Math.min(255, 255 - (d - .12) * 480)), k = i * 4; px[k] = px[k + 1] = px[k + 2] = t; }
+    return px;
+  }
+  // The part of a card between left u0 and right u1, top v0 and bottom v1 (0 to 1 is the card itself), as corners.
+  function part(q, u0, v0, u1, v1) { const at = (u, v) => { const a = [q[0][0] + (q[1][0] - q[0][0]) * u, q[0][1] + (q[1][1] - q[0][1]) * u], b = [q[3][0] + (q[2][0] - q[3][0]) * u, q[3][1] + (q[2][1] - q[3][1]) * u]; return [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v]; }; return [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]; }
+  /* Pictures for the text reader. words: the name bar and everything below the artwork. foot: the number line, enlarged, dark and light print. */
+  function stack(src, q, W, rows) { // rows: [v0, v1, how]
+    const hs = rows.map(([a, b]) => Math.round((b - a) * W * 1.397 / 1.04)), H = hs.reduce((x, y) => x + y), out = new Uint8ClampedArray(W * H * 4); let o = 0;
+    rows.forEach(([a, b, how, u0 = -.02, u1 = 1.02], i) => { const h = hs[i], d = out.subarray(o, o += W * h * 4); flatten(src, part(q, u0, a, u1, b), W, h, d); if (how === 'dark' || how === 'light') ink(d, W, h, Math.round(W / 110), how === 'light'); else even(d, W, h, Math.round(W / 40)); });
+    return { data: out, width: W, height: H };
+  }
+  const words = (src, q, turn) => stack(src, q, 1040, turn % 3 === 2 ? [[-.03, .15, 'even'], [.5, 1.1, 'even']] : [[-.03, .14, 'dark'], [.5, 1.22, 'dark']]);
+  // side: 'left' (2017 on), 'right' (before that) or '' for both. low looks further down, in case the bottom edge was missed.
+  function foot(src, q, side, low) {
+    const W = 900, a = low ? 1 : .885, b = low ? 1.24 : 1.02, out = [];
+    for (const [u0, u1, s] of [[0, .46, 'left'], [.54, 1.01, 'right']]) if (!side || side === s) for (const how of ['plain', 'dark']) {
+      const h = Math.round(W / (u1 - u0) * 1.397 * (b - a)), d = new Uint8ClampedArray(W * h * 4); flatten(src, part(q, u0, a, u1, b), W, h, d);
+      if (how === 'dark') ink(d, W, h, 18); else { let lo = 255, hi = 0; const hist = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) { const g = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8; d[i] = g; hist[g]++; } let n = 0, cut = W * h * .01; for (lo = 0; (n += hist[lo]) < cut;) lo++; n = 0; for (hi = 255; (n += hist[hi]) < cut;) hi--; const f = 255 / Math.max(30, hi - lo); for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = (d[i] - lo) * f; }
+      out.push([d, h]);
+    }
+    const H = out.reduce((s, x) => s + x[1], 0), data = new Uint8ClampedArray(W * H * 4); let o = 0; for (const [d] of out) { data.set(d, o); o += d.length; } return { data, width: W, height: H };
+  }
+  return { N, corners, flatten, even, ink, part, words, foot };
+})();
+if (typeof module !== 'undefined') module.exports = Find;

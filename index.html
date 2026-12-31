@@ -20,36 +20,30 @@ button:disabled{opacity:.5}
 .main{background:var(--red);color:#fff}.alt{background:var(--field)}.soft{color:var(--soft);font-size:15px}
 #cam{position:fixed;inset:0;overflow:hidden;color:#fff}
 #video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#guide{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);aspect-ratio:63/88;height:min(60vh,calc((100vw - 40px)*88/63),640px);border-radius:16px;box-shadow:0 0 0 200vmax rgb(12 11 15/.55)}
-#guide i{position:absolute;width:38px;height:38px;border:4px solid #fff;transition:border-color .2s}
-#guide i:nth-child(1){left:-4px;top:-4px;border-right:0;border-bottom:0;border-top-left-radius:18px}
-#guide i:nth-child(2){right:-4px;top:-4px;border-left:0;border-bottom:0;border-top-right-radius:18px}
-#guide i:nth-child(3){left:-4px;bottom:-4px;border-right:0;border-top:0;border-bottom-left-radius:18px}
-#guide i:nth-child(4){right:-4px;bottom:-4px;border-left:0;border-top:0;border-bottom-right-radius:18px}
-#guide.lock i{border-color:#55cbd3}
-.modes{display:inline-flex;background:rgb(12 11 15/.62);border-radius:22px;padding:3px;margin:0 auto 10px;justify-self:center}
-.modes button{min-height:40px;border-radius:20px;color:#fff;font-size:15px}.modes button[aria-pressed=true]{background:#fff;color:#1a181d}
-.grid{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);display:grid;gap:1.6%;pointer-events:none}.grid i{border:2px solid rgb(255 255 255/.9);border-radius:7px;box-shadow:0 0 6px rgb(0 0 0/.5)}
-#page{position:fixed;inset:0;background:#131216;color:#fff;overflow:hidden;touch-action:none}#still{position:absolute;left:0;top:0;transform-origin:0 0}
-#pgSum{background:rgb(12 11 15/.72);border-radius:22px;padding:10px 16px;font-weight:650;line-height:1.5;font-variant-numeric:tabular-nums}
-#tags{position:absolute;inset:0;pointer-events:none}#tags u{position:absolute;border:3px solid transparent;border-radius:7px}#tags u.best{border-color:var(--gain);box-shadow:0 0 0 1px #06210f}
-#tags button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;background:rgb(18 17 22/.92);color:#fff;min-height:36px;padding:0 11px;border-radius:11px;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
-#tags button.best{background:var(--gain);color:#06210f;font-size:20px;font-weight:800;z-index:1}#tags button.ask{background:#fff;color:#1a181d}#tags button:disabled{opacity:.75}
-.pgBtns{display:flex;gap:10px;max-width:440px;margin:auto}.pgBtns button{min-height:54px}#pgGo{flex:1}#pgShape{background:rgb(12 11 15/.72);color:#fff}#pgZoom{width:min(100%,440px);accent-color:#fff;min-height:44px}
+#guide{position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);width:min(100vw - 24px,58vh,640px);aspect-ratio:1;border-radius:20px;box-shadow:0 0 0 200vmax rgb(12 11 15/.5)}
+#guide i{position:absolute;width:44px;height:44px;border:4px solid #fff}
+#guide i:nth-child(1){left:-2px;top:-2px;border-right:0;border-bottom:0;border-top-left-radius:22px}
+#guide i:nth-child(2){right:-2px;top:-2px;border-left:0;border-bottom:0;border-top-right-radius:22px}
+#guide i:nth-child(3){left:-2px;bottom:-2px;border-right:0;border-top:0;border-bottom-left-radius:22px}
+#guide i:nth-child(4){right:-2px;bottom:-2px;border-left:0;border-top:0;border-bottom-right-radius:22px}
+#guide svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}#trace{fill:rgb(31 212 104/.12);stroke:var(--gain);stroke-width:1;stroke-linejoin:round}
+#veil{position:fixed;inset:0}
+.grab{position:sticky;top:-20px;z-index:2;margin:-20px -20px 0;height:44px;background:var(--bg);border-radius:22px 22px 0 0}.grab i{position:absolute;left:50%;top:10px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:var(--soft);opacity:.6}
+.x{position:absolute;right:6px;top:0;font-size:28px;font-weight:400;line-height:1;padding:0 14px}
+#match{background:#fff;color:#1a181d;margin-bottom:12px}#which{font-weight:650;margin-top:16px}
 .top{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 0}
 .top button{background:rgb(12 11 15/.62);color:#fff;border-radius:22px}
 .foot{position:absolute;inset:auto 0 0;padding:0 16px calc(16px + env(safe-area-inset-bottom));text-align:center}
 .foot p{font-weight:600;margin-bottom:12px;min-height:24px;text-shadow:0 1px 4px #000}
-.row{display:grid;grid-template-columns:1fr 76px 1fr;align-items:center;max-width:440px;margin:auto}
-#shoot{width:76px;height:76px;border-radius:50%;padding:0;background:#fff;border:6px solid #131216;box-shadow:0 0 0 4px #fff}
-#shoot:active{background:#ddd}.row button:not(#shoot){color:#fff;font-size:15px}
+.row{display:grid;grid-template-columns:1fr 1fr;align-items:center;max-width:440px;margin:auto}
+.row button{color:#fff;font-size:15px}
 #start{position:fixed;inset:0;background:var(--red);color:#fff;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:20px;padding:calc(20px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));text-align:center}
 #start img{width:min(56vw,260px)}
 #start h1{font-size:clamp(34px,9vw,50px);line-height:1.05;font-weight:800;text-wrap:balance}
 #start p{max-width:36ch;margin:10px auto 0}
 .go{display:grid;gap:8px;width:min(100%,360px)}.go .big{background:#fff;color:#1a181d;min-height:56px;font-size:18px}
 .go .two{display:grid;grid-template-columns:1fr 1fr 1fr}.go .two button{color:#fff;padding:0 4px}
-.sheet{position:fixed;inset:auto 0 0;margin:auto;width:min(100%,620px);max-height:90%;overflow:auto;background:var(--bg);border-radius:22px 22px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -10px 50px rgb(0 0 0/.45);animation:up .2s ease-out}
+.sheet{overscroll-behavior:contain;transition:transform .2s;position:fixed;inset:auto 0 0;margin:auto;width:min(100%,620px);max-height:90%;overflow:auto;background:var(--bg);border-radius:22px 22px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -10px 50px rgb(0 0 0/.45);animation:up .2s ease-out}
 @keyframes up{from{transform:translateY(40px)}}
 .sheet h2{font-size:26px;line-height:1.12;font-weight:780}
 .who{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}.who img{width:104px;min-height:60px;border-radius:7px;display:block}
@@ -63,7 +57,7 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--link);font-w
 .fld input,.fld textarea{display:block;width:100%;min-height:48px;margin-top:4px;padding:10px 12px;border:1px solid var(--soft);border-radius:10px;background:var(--field);color:var(--ink);font:inherit}
 #slPics{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}#slPics div{position:relative}#slPics img{display:block;height:112px;border-radius:8px}
 #slPics div button{position:absolute;right:0;bottom:0;background:rgb(12 11 15/.8);color:#fff;font-size:13px;border-radius:8px 0 8px 0}#slPics>button{height:112px;background:var(--field)}
-#kinds{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+#kinds{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#kinds span{font-weight:500;margin-left:7px;font-variant-numeric:tabular-nums}
 #kinds button{border:1px solid var(--soft);border-radius:22px;font-size:15px}
 #kinds button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .wait{height:6px;background:var(--field);border-radius:3px;overflow:hidden;margin-top:18px}
@@ -93,25 +87,20 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--link);font-w
 </style></head><body>
 <main id="cam" hidden>
   <video id="video" autoplay muted playsinline aria-label="Live camera"></video>
-  <div id="guide"><i></i><i></i><i></i><i></i></div><div class="grid" id="grid" hidden></div>
-  <div class="top"><button id="auto"></button><button id="torch" hidden aria-pressed="false">Light</button><button class="toList">My cards</button></div>
-  <div class="foot"><div class="modes" role="group" aria-label="What to scan"><button data-m="one">One card</button><button data-m="page">Binder page</button></div><p id="hint" role="status"></p><div class="row"><button class="pick">Photos</button><button id="shoot" aria-label="Scan this card"></button><button class="toFind">Search</button></div></div>
+  <div id="guide"><i></i><i></i><i></i><i></i><svg viewBox="0 0 100 100" aria-hidden="true"><polygon id="trace" points=""/></svg></div>
+  <div class="top"><button id="torch" hidden aria-pressed="false">Light</button><button class="toList">My cards</button></div>
+  <div class="foot"><p id="hint" role="status"></p><button id="match" hidden></button><div class="row"><button class="toFind">Search</button><button class="pick">Use a photo</button></div></div>
 </main>
 <main id="start" hidden>
   <img src="icon-512.png" alt="">
   <div><h1>What’s this card worth?</h1><p id="startMsg">Opening your camera…</p></div>
-  <div class="go"><div class="modes" role="group" aria-label="What to scan"><button data-m="one">One card</button><button data-m="page">Binder page</button></div><button class="big" id="open">Open camera</button><div class="two"><button class="pick">Photos</button><button class="toFind">Search</button><button class="toList">My cards</button></div></div>
+  <div class="go"><button class="big" id="open">Open camera</button><div class="two"><button class="pick">Photos</button><button class="toFind">Search</button><button class="toList">My cards</button></div></div>
 </main>
-<section id="page" hidden aria-label="Binder page">
-  <canvas id="still"></canvas><div class="grid" id="grid2"></div><div id="tags"></div>
-  <div class="top"><button id="pgClose">Close</button><p id="pgSum" role="status"></p></div>
-  <div class="foot"><p id="pgTip" hidden>Too small to read. Go back, tap Photos, then Take Photo for a sharper picture</p><div id="pgFit"><p>Drag and pinch so each card sits in a box</p><input id="pgZoom" type="range" min="1" max="5" step="0.01" value="1" aria-label="Zoom"></div>
-  <div class="pgBtns"><button id="pgShape"></button><button class="main" id="pgGo">Read this page</button></div></div>
-</section>
 <input type="file" id="file" accept="image/*" hidden>
+<div id="veil" hidden></div>
 <section class="sheet" id="result" hidden aria-label="Card price">
   <div class="who"><img id="art" alt=""><div><h2 id="name"></h2><p class="soft" id="meta"></p></div></div>
-  <div id="kinds" role="group" aria-label="Finish"></div>
+  <p id="which" hidden>Which finish is yours?</p><div id="kinds" role="group" aria-label="Finish"></div>
   <div aria-live="polite"><p id="price"></p></div>
   <div class="wait" id="wait" hidden></div>
   <div id="deal">
@@ -160,5 +149,5 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--link);font-w
   <h2>My cards</h2><p id="total"></p><p class="soft" id="count" role="status"></p><ul id="rows"></ul>
   <div class="acts"><button class="alt wide" id="undo" hidden></button><button class="alt" id="all">Refresh prices</button><button class="alt" id="csv">Export list</button><button class="main wide back">Back to scanning</button></div>
 </section>
-<script src="match.js"></script><script src="ocr/tesseract.min.js" defer></script><script src="app.js" defer></script><script src="check.js" defer></script><script src="page.js" defer></script><script src="sell.js" defer></script>
+<script src="find.js"></script><script src="match.js"></script><script src="ocr/tesseract.min.js" defer></script><script src="app.js" defer></script><script src="check.js" defer></script><script src="sell.js" defer></script>
 </body></html>

@@ -65,10 +65,16 @@ const Match = (() => {
       for (const [g, v] of tops) { if (v < tops[0][1] * .45) break; for (const c of groupCards[g]) put(c, v); }
       // Bring in every printing of the leading cards, so the number can pick between them all.
       const keys = new Set(all.slice(0, 12).map(x => x.c.key)), had = new Set(all.map(x => x.c)); for (const k of keys) for (const c of byKey.get(k)) if (!had.has(c)) put(c, s.get(c.g) || 0);
+      // A number that is only partly readable can still settle it between the printings of one card: "16?/1?2" can only be 166/172.
+      for (const k of keys) {
+        const kin = all.filter(x => x.c.key === k), fit = kin.map(x => ({ x, d: miss(x.c, flat) })).sort((p, r) => p.d - r.d); if (!fit.length || fit[0].d > 2) continue;
+        const twin = fit.find(f => f.d > fit[0].d || f.x.c.num !== fit[0].x.c.num || f.x.c.total !== fit[0].x.c.total), margin = (twin && twin !== fit[0] ? twin.d : 9) - fit[0].d; const f = fit[0];
+        if (margin >= 2 && (!f.d || f.d + 2 <= 4)) f.x.no = Math.max(f.x.no, f.d ? 9 : 11); else if (margin >= 1) f.x.no = Math.max(f.x.no, 6);
+      }
       // Printings of one card share their wording, so between them the number counts most and the wording little.
       const best = new Map(), bestOwn = new Map(); for (const a of all) { best.set(a.c.key, Math.max(best.get(a.c.key) || 0, a.text)); bestOwn.set(a.c.key, Math.max(bestOwn.get(a.c.key) || 0, a.own)); }
       // Between printings, attacks and artist matter; flavour text is often reused or missing from the list, so it hardly does.
-      for (const a of all) { const t = best.get(a.c.key); a.pts = t - Math.max(0, t - a.text) * .12 - (bestOwn.get(a.c.key) - a.own) * .5 + a.no; const v = looks.get(a.c.id); if (v != null) { const top = Math.max(...looks.values()); a.art = v; if (top > .5) a.pts += v > top - .07 ? 8 : -Math.min(14, (top - v) * 60); } } all.sort((a, b) => b.pts - a.pts || b.c.year - a.c.year);
+      for (const a of all) { const t = best.get(a.c.key); a.pts = t - Math.max(0, t - a.text) * .12 - (bestOwn.get(a.c.key) - a.own) * .5 + a.no; const v = looks.get(a.c.id); if (v === NONE) a.art = NONE; else if (v != null) { const top = Math.max(...looks.values()); a.art = v; if (top > .5) a.pts += v > top - .07 ? 8 : -Math.min(14, (top - v) * 60); } } all.sort((a, b) => b.pts - a.pts || b.c.year - a.c.year);
       const a = all[0], b = all[1], gap = b ? a.pts - b.pts : 99, rival = all.find(x => x.c.key !== a.c.key), clear = !rival || a.pts - rival.pts > Math.max(7, a.pts * .15);
       const kin = all.filter(x => x !== a && x.c.key === a.c.key && x.own > a.own - 12);
       // Sure means the wording stands out from every other card, and the number (or there being no other printing) settles which printing it is.
@@ -81,7 +87,9 @@ const Match = (() => {
     return { add, result, peek(list) { const keep = frames.slice(), r = add(list); frames = keep; return r; }, see(m) { looks = m; return result(); }, label(t) { lab = t; return result(); }, clear() { frames = []; looks = new Map(); lab = null; }, get size() { return frames.length; } };
   }
   // The picture settles it when this printing matches well and every other printing of the card was compared and looks clearly different.
-  function pictured(a, all) { return a.art > .55 && all.every(x => x === a || x.c.key !== a.c.key || (x.art != null && x.art < a.art - .1)); }
+  // One with no picture to compare is ruled out only when the number read fits it worse.
+  const NONE = -2;
+  function pictured(a, all) { return a.art > .55 && all.every(x => x === a || x.c.key !== a.c.key || (x.art === NONE ? a.art > .62 && a.no > x.no : x.art != null && x.art < a.art - .1)); }
   // How well a grading label ("2021 POKEMON SWSH / LEAFEON VMAX / EVOLVING SKIES / #205") fits this card.
   function labelled(c, t) {
     const no = [...t.toUpperCase().matchAll(/#\s*([A-Z]{0,5}\d{1,3})(?!\d)/g)].map(m => n0(m[1])), w = words(t), sw = words(c.set).filter(x => x.length > 3), hit = sw.filter(x => w.some(y => dist(x, y, 1) <= 1)).length, year = +(t.match(/\b(199\d|20[0-3]\d)\b/)?.[1] || 0);
@@ -98,9 +106,14 @@ const Match = (() => {
     for (const [x, y] of new Set([[a, t], [A, T]])) {
       if (new RegExp(`(^|[^0-9])${x}/${y}([^0-9]|$)`).test(flat)) return s + 14;
       if (new RegExp(`(^|[^0-9])${x}[17]?${y}([^0-9]|$)`).test(flat)) best = Math.max(best, x.length + y.length >= 5 ? 11 : 9); // slash misread
-      else if (x.length + y.length >= 6) { if (new RegExp(`${x}[/17]?${y}`).test(flat)) best = Math.max(best, 9); else if (near(x + '/' + y, flat)) best = Math.max(best, 5); }
+      else if (x.length + y.length >= 6) { if (new RegExp(`${x}[/17]?${y}`).test(flat)) best = Math.max(best, 9); else if (new RegExp(`${x}[0-9)]${y}`).test(flat)) best = Math.max(best, 9); else if (near(x + '/' + y, flat)) best = Math.max(best, 5); }
     }
     return s + best;
+  }
+  /* How many digits of the printed number are wrong at the best place in what was read, or 9 when nothing fits. A slash read as a digit counts as one wrong. */
+  function miss(c, flat) {
+    if (!c.total || !/^\d+$/.test(c.num)) return 9; const f = n0(c.num).padStart(3, '0') + '/' + String(c.total).padStart(3, '0'), old = c.year < 2023 ? n0(c.num) + '/' + c.total : f; let best = 9;
+    for (const t of new Set([f, old])) { const k = t.indexOf('/'); if (t.length < 6) continue; for (let i = k; i < flat.length; i++) { let d = flat[i] === '/' ? 0 : /[0-9)]/.test(flat[i]) ? 1 : 9; for (let j = 0; j < t.length && d < best; j++) if (j !== k && flat[i - k + j] !== t[j]) d++; if (d < best) best = d; } } return best;
   }
   function near(f, flat) { const k = f.indexOf('/'); for (let i = 0; i + f.length <= flat.length; i++) { if (flat[i + k] !== '/') continue; let d = 0; for (let j = 0; j < f.length && d < 2; j++) if (j !== k && flat[i + j] !== f[j]) d++; if (d < 2) return true; } return false; }
 
@@ -111,6 +124,6 @@ const Match = (() => {
       .sort((a, b) => (b.key.startsWith(name) - a.key.startsWith(name)) || a.key.length - b.key.length || b.year - a.year).slice(0, 60);
   }
   const twins = c => cards.filter(x => x.key === c.key && x !== c).sort((a, b) => (b.g === c.g) - (a.g === c.g) || (b.sid === c.sid) - (a.sid === c.sid) || b.year - a.year);
-  return { load, tracker, search, twins, get: id => cards.find(c => c.id === id), sets: () => new Set(cards.map(c => c.sid)) };
+  return { load, tracker, search, twins, get: id => cards.find(c => c.id === id), NONE, sets: () => new Set(cards.map(c => c.sid)) };
 })();
 if (typeof module !== 'undefined') module.exports = Match;

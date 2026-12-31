@@ -109,6 +109,7 @@ async function cleanArt(c) {
 async function compareArt(m, seen, patient) { // returns {id: likeness}; keeps each printing's best score so far. Pictures still on their way are compared on a later look.
   const key = m.list[0].key, kin = m.list.filter(c => c.key === key).slice(0, 18); if (kin.length < 2 || !artOpen) return null;
   const all = Promise.all(kin.map(cleanArt)); await (patient ? all : Promise.race([all, wait(250)])); const got = kin.filter(c => clean.get(c.id)); if (!got.length) return null; const scan = m.scan();
+  for (const c of kin) if (clean.has(c.id) && !clean.get(c.id)) seen.set(c.id, Match.NONE); // no picture of this one exists
   for (const c of got) if (!(seen.get(c.id) < .3)) seen.set(c.id, Math.max(seen.get(c.id) ?? -1, Find.alike(clean.get(c.id), scan))); return seen;
 }
 
@@ -149,8 +150,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     // Still the name of the card just added: most likely it is lying in the pile behind this one. Start again rather than get stuck on it.
     if (m.named && last?.any === m.list[0].key && (last.again = (last.again || 0) + 1) < 4) { hint('Reading…'); unread(); continue; }
     hint(m.named ? `${m.list[0].name}, which version?` : dark && looks > 1 && !$('torch').hidden && $('torch').getAttribute('aria-pressed') !== 'true' ? 'It’s dark. Tap the bolt for light' : looks < 3 ? 'Reading…' : looks < 7 ? 'Tilt it a little to move the glare' : 'Move back a bit until the print is sharp');
-    if (m.named && looks >= 8 && asked !== m.list[0].key && last?.any !== m.list[0].key) { asked = m.list[0].key; $('match').click(); continue; } // can't tell the printings apart: show them
-    $('match').hidden = !(looks >= 5 && (m.likely || looks >= 9)); $('match').textContent = m.likely ? `Pick the ${m.list[0].name}` : 'Find it myself';
+    if (m.named && looks >= 5 && asked !== m.list[0].key && last?.any !== m.list[0].key) { asked = m.list[0].key; $('match').click(); continue; } // can't tell the printings apart: show them
+    $('match').hidden = !(looks >= 3 && (m.likely || looks >= 9)); $('match').textContent = m.likely ? `Pick the ${m.list[0].name}` : 'Find it myself';
   } catch (e) { console.error('scan', e); unread(); await wait(300); }
 })();
 $('match').onclick = () => { const m = latest, g = slab && { by: slab.by, score: slab.sure ? slab.score : '', cert: slab.cert }; if (m?.likely) { const p = m.photo(); for (const c of m.list.slice(0, 12)) keepShot(c.id, p); choose(m.list.filter(c => c.key === m.list[0].key), c => { asked = c.key; show(null); add(c, g, null); }); } else find(); };
@@ -263,7 +264,7 @@ function findView(t, m) { $('findTitle').textContent = t; $('findMsg').textConte
 let chosen = null; // what tapping a card in the list does; opens it unless told otherwise
 function choose(l, then) { guesses = l; show('find'); chosen = then || null; findView(l.length ? `Which ${l.every(c => c.key === l[0].key) ? l[0].name : 'one'} is it?` : 'Couldn’t read that card', l.length ? 'Match the picture and the number at the bottom.' : 'Search for it by name.'); hits(l); }
 const art = c => c.series ? `https://assets.tcgdex.net/en/${c.series}/${c.sid}/${c.num}/low.webp` : '';
-function hits(l) { $('hits').replaceChildren(...l.slice(0, 30).map(c => { const b = el('button'), i = el('img'); i.className = 'cardpic'; i.alt = ''; i.loading = 'lazy'; i.onerror = () => { i.onerror = null; get(`${API}/cards/${encodeURIComponent(c.id)}`).then(d => { if (d.image) i.src = d.image + '/low.webp'; }).catch(() => {}); }; if (art(c)) i.src = art(c); else i.onerror(); b.append(i, c.name, el('span', `${c.set} ${c.num}`)); b.onclick = () => (chosen || pick)(c); return b; })); }
+function hits(l) { $('hits').replaceChildren(...l.slice(0, 30).map(c => { const b = el('button'), i = el('img'); i.className = 'cardpic'; i.alt = ''; i.loading = 'lazy'; i.onerror = () => { i.onerror = null; get(`${API}/cards/${encodeURIComponent(c.id)}`).then(d => { if (d.image) i.src = d.image + '/low.webp'; else blank(); }).catch(blank); }, blank = () => { const t = el('i', c.num); t.className = 'cardpic nopic'; i.replaceWith(t); }; i.onload = () => { i.onerror = null; }; if (art(c)) i.src = art(c); else i.onerror(); b.append(i, c.name, el('span', `${c.set} ${c.num}`)); b.onclick = () => (chosen || pick)(c); return b; })); }
 let typing; $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(async () => { try { await ready; } catch { return; } const v = $('q').value; if (!v.trim()) return hits(guesses); const l = Match.search(v); hits(l); $('findMsg').textContent = l.length ? '' : 'No card matches that. Check the spelling, or use only the name.'; }, 250); };
 
 /* ---------- my cards ---------- */

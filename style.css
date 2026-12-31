@@ -130,6 +130,8 @@ summary{min-height:52px;display:flex;align-items:center;justify-content:space-be
 #hits img,#rows img{width:100%;margin-bottom:8px;box-shadow:0 6px 14px -4px rgb(0 0 0/.4)}
 #hits span,#rows span{display:block;font-weight:400;color:var(--soft);font-size:14px}#rows strong{display:block;font-size:19px;font-variant-numeric:tabular-nums}
 
+#hits .nopic{display:grid;place-items:center;width:100%;margin-bottom:8px;font-style:normal;font-weight:700;font-size:20px;color:var(--soft);box-shadow:inset 0 0 0 1px var(--line)}
+
 /* My cards */
 #wipe{display:block;margin:12px -12px -8px auto;color:var(--ice)}#wipe.sure{background:#b3261e;color:#fff;margin-right:0}
 .vault{margin:0 -20px;padding:0 20px 28px;position:relative;overflow:hidden;min-height:212px;display:grid;align-content:end}

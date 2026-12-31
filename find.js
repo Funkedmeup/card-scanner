@@ -64,19 +64,22 @@ const Find = (() => {
   /* Pictures for the text reader. words: the name bar and everything below the artwork. foot: the number line, enlarged, dark and light print. */
   function stack(src, q, W, rows) { // rows: [v0, v1, how]
     const hs = rows.map(([a, b]) => Math.round((b - a) * W * 1.397 / 1.04)), H = hs.reduce((x, y) => x + y), out = new Uint8ClampedArray(W * H * 4); let o = 0;
-    rows.forEach(([a, b, how, u0 = -.02, u1 = 1.02], i) => { const h = hs[i], d = out.subarray(o, o += W * h * 4); flatten(src, part(q, u0, a, u1, b), W, h, d); if (how === 'dark' || how === 'light' || how === 'bold') ink(d, W, h, Math.round(W / 110), how === 'light', how === 'bold'); else even(d, W, h, Math.round(W / 40)); });
+    rows.forEach(([a, b, how, u0 = -.02, u1 = 1.02], i) => { const h = hs[i], d = out.subarray(o, o += W * h * 4); flatten(src, part(q, u0, a, u1, b), W, h, d); if (how === 'even') even(d, W, h, Math.round(W / 40)); else ink(d, W, h, Math.abs(how), how < 0); });
     return { data: out, width: W, height: H };
   }
-  const way = turn => ['dark', 'bold', 'even'][turn % 3];
+  /* How each look cleans up the print. A number is the reach of ink(), negative for white print. A short reach (4 to 6) is what reads dark
+     lettering with a pale glow, as on V, ex and full-art cards: a longer one sees past the glow to the artwork. */
+  const way = turn => [5, 9, 4, 'even', 6, -9][turn % 6];
   const head = (src, q, turn) => stack(src, q, 1040, [[-.03, way(turn) === 'even' ? .15 : .14, way(turn)]]);
   // deep looks past the bottom edge, in case it was missed. Turned off when another card is lying there.
-  const words = (src, q, turn, deep) => stack(src, q, 1040, way(turn) === 'even' ? [[-.03, .15, 'even'], [.5, deep ? 1.1 : 1.04, 'even']] : [[-.03, .14, way(turn)], [.5, deep ? 1.22 : 1.04, way(turn)]]);
+  const words = (src, q, turn, deep) => stack(src, q, 1040, [[-.03, way(turn) === 'even' ? .15 : .14, way(turn)], [.5, deep ? way(turn) === 'even' ? 1.1 : 1.22 : 1.04, way(turn)]]);
   // side: 'left' (2017 on), 'right' (before that) or '' for both. low looks further down, in case the bottom edge was missed.
-  function foot(src, q, side, low, small) {
+  function foot(src, q, side, low, turn = 0) { // dark, glowing and white numbers each need their own clean-up
+    const small = turn % 2 > 0, ways = [[5, -8], [4, -15], [18, 'plain']][turn % 3];
     const W = small ? 740 : 900, a = low ? 1 : .885, b = low ? 1.24 : 1.02, out = [];
-    for (const [u0, u1, s] of [[0, .46, 'left'], [.54, 1.01, 'right']]) if (!side || side === s) for (const how of ['plain', 'dark']) {
+    for (const [u0, u1, s] of [[0, .46, 'left'], [.54, 1.01, 'right']]) if (!side || side === s) for (const how of ways) {
       const h = Math.round(W / (u1 - u0) * 1.397 * (b - a)), d = new Uint8ClampedArray(W * h * 4); flatten(src, part(q, u0, a, u1, b), W, h, d);
-      if (how === 'dark') ink(d, W, h, small ? 15 : 18); else { let lo = 255, hi = 0; const hist = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) { const g = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8; d[i] = g; hist[g]++; } let n = 0, cut = W * h * .01; for (lo = 0; (n += hist[lo]) < cut;) lo++; n = 0; for (hi = 255; (n += hist[hi]) < cut;) hi--; const f = 255 / Math.max(30, hi - lo); for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = (d[i] - lo) * f; }
+      if (how !== 'plain') ink(d, W, h, Math.abs(how), how < 0); else { let lo = 255, hi = 0; const hist = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) { const g = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8; d[i] = g; hist[g]++; } let n = 0, cut = W * h * .01; for (lo = 0; (n += hist[lo]) < cut;) lo++; n = 0; for (hi = 255; (n += hist[hi]) < cut;) hi--; const f = 255 / Math.max(30, hi - lo); for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = (d[i] - lo) * f; }
       out.push([d, h]);
     }
     const H = out.reduce((s, x) => s + x[1], 0), data = new Uint8ClampedArray(W * H * 4); let o = 0; for (const [d] of out) { data.set(d, o); o += d.length; } return { data, width: W, height: H };

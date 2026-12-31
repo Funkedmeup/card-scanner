@@ -5,7 +5,7 @@ const Read = (() => {
      Returns the tracker's verdict plus {slab: grade or null, maybe: looks like a slab, japan}. */
   async function look(src, q, turn, track, say, low, deep = true) {
     if (!track.size) track.odd = 0; const alone = Match.tracker(), before = track.result(), side = before.side, join = l => l.map(x => x[0]).join(' ');
-    const footer = say[1](Find.foot(src, q, side, low && deep, turn % 2 > 0)), first = say[0](Find.head(src, q, turn)), rest = say[0](Find.words(src, q, turn, deep)); rest.catch(() => {}); // rest is ignored when the first two settle it
+    const footer = say[1](Find.foot(src, q, side, low && deep, turn)), first = say[0](Find.head(src, q, turn)), rest = say[0](Find.words(src, q, turn, deep)); rest.catch(() => {}); // rest is ignored when the first two settle it
     const top = await first; const all = [...top]; all.lines = top.lines; const both = (l, t) => { track.add(l, t, true); all.push(...l); all.lines += '\n' + t; return alone.add(l, t, true); }; track.add(top, top.lines); alone.add(top, top.lines);
     const no = (await footer).lines; both([], no); let slab = null, tag = '';
     const maybe = Grade.hints(join(top)) || Find.busy(src, q) > .045, strip = maybe ? say[1](Grade.strip(src, q)) : null;

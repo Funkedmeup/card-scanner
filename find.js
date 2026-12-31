@@ -49,14 +49,14 @@ const Find = (() => {
     return px;
   }
   /* Keep only ink: thin strokes darker than what surrounds them (or lighter, for white print). Foil, artwork and glare drop out. */
-  function ink(px, w, h, r, light) {
+  function ink(px, w, h, r, light, bold) { // bold: only near-black print, for lettering with a pale glow over artwork
     const n = w * h, v = new Uint8Array(n), a = new Uint8Array(n), b = new Uint8Array(n);
     for (let i = 0; i < n; i++) { const k = i * 4; v[i] = light ? 255 - Math.min(px[k], px[k + 1], px[k + 2]) : Math.max(px[k], px[k + 1], px[k + 2]); }
     const slide = (src, out, len, count, step, stride, up) => { // running max (or min) over 2r+1 samples along one direction
       const q = new Int32Array(len + 1); for (let c = 0; c < count; c++) { let hd = 0, tl = 0; const o = c * stride; for (let i = 0; i < len + r; i++) { if (i < len) { const x = src[o + i * step]; while (tl > hd && (up ? src[o + q[tl - 1] * step] <= x : src[o + q[tl - 1] * step] >= x)) tl--; q[tl++] = i; } const j = i - r; if (j >= 0) { while (q[hd] < j - r) hd++; out[o + j * step] = src[o + q[hd] * step]; } } } };
     slide(v, a, w, h, 1, w, true); slide(a, b, h, w, w, 1, true); slide(b, a, w, h, 1, w, false); slide(a, b, h, w, w, 1, false);
     // strength of a stroke relative to how bright its surroundings are, so shade doesn't matter
-    for (let i = 0; i < n; i++) { const d = (b[i] - v[i]) / (b[i] + 24), t = Math.max(0, Math.min(255, 255 - (d - .12) * 480)), k = i * 4; px[k] = px[k + 1] = px[k + 2] = t; }
+    for (let i = 0; i < n; i++) { const d = (b[i] - v[i]) / (b[i] + 24), t = Math.max(0, Math.min(255, 255 - (bold ? (d - .5) * 900 : (d - .12) * 480))), k = i * 4; px[k] = px[k + 1] = px[k + 2] = t; }
     return px;
   }
   // The part of a card between left u0 and right u1, top v0 and bottom v1 (0 to 1 is the card itself), as corners.
@@ -64,10 +64,10 @@ const Find = (() => {
   /* Pictures for the text reader. words: the name bar and everything below the artwork. foot: the number line, enlarged, dark and light print. */
   function stack(src, q, W, rows) { // rows: [v0, v1, how]
     const hs = rows.map(([a, b]) => Math.round((b - a) * W * 1.397 / 1.04)), H = hs.reduce((x, y) => x + y), out = new Uint8ClampedArray(W * H * 4); let o = 0;
-    rows.forEach(([a, b, how, u0 = -.02, u1 = 1.02], i) => { const h = hs[i], d = out.subarray(o, o += W * h * 4); flatten(src, part(q, u0, a, u1, b), W, h, d); if (how === 'dark' || how === 'light') ink(d, W, h, Math.round(W / 110), how === 'light'); else even(d, W, h, Math.round(W / 40)); });
+    rows.forEach(([a, b, how, u0 = -.02, u1 = 1.02], i) => { const h = hs[i], d = out.subarray(o, o += W * h * 4); flatten(src, part(q, u0, a, u1, b), W, h, d); if (how === 'dark' || how === 'light' || how === 'bold') ink(d, W, h, Math.round(W / 110), how === 'light', how === 'bold'); else even(d, W, h, Math.round(W / 40)); });
     return { data: out, width: W, height: H };
   }
-  const words = (src, q, turn) => stack(src, q, 1040, turn % 3 === 2 ? [[-.03, .15, 'even'], [.5, 1.1, 'even']] : [[-.03, .14, 'dark'], [.5, 1.22, 'dark']]);
+  const words = (src, q, turn) => { const how = ['dark', 'bold', 'even'][turn % 3]; return stack(src, q, 1040, how === 'even' ? [[-.03, .15, how], [.5, 1.1, how]] : [[-.03, .14, how], [.5, 1.22, how]]); };
   // side: 'left' (2017 on), 'right' (before that) or '' for both. low looks further down, in case the bottom edge was missed.
   function foot(src, q, side, low) {
     const W = 900, a = low ? 1 : .885, b = low ? 1.24 : 1.02, out = [];
@@ -78,6 +78,20 @@ const Find = (() => {
     }
     const H = out.reduce((s, x) => s + x[1], 0), data = new Uint8ClampedArray(W * H * 4); let o = 0; for (const [d] of out) { data.set(d, o); o += d.length; } return { data, width: W, height: H };
   }
-  return { N, corners, flatten, even, ink, part, words, foot };
+  /* How alike two pictures of cards are, -1 to 1, allowing for a slightly off outline and different light.
+     ref: RGBA 32 x 44 of the clean picture. shot: RGBA 80 x 112 of the scan, taken with a 12% margin all round. */
+  const RW = 32, RH = 44, SW = 80, SH = 112;
+  function level(v) { for (let c = 0; c < 3; c++) { let m = 0, s = 0; const n = v.length / 3; for (let i = c; i < v.length; i += 3) m += v[i]; m /= n; for (let i = c; i < v.length; i += 3) { v[i] -= m; s += v[i] * v[i]; } s = Math.sqrt(s) || 1; for (let i = c; i < v.length; i += 3) v[i] /= s; } return v; }
+  // Only the inside of the card counts: borders are alike on every card.
+  const grid = []; for (let y = 3; y < RH - 3; y++) for (let x = 2; x < RW - 2; x++) grid.push([(x + .5) / RW, (y + .5) / RH]);
+  function alike(ref, shot) {
+    const a = new Float32Array(grid.length * 3), b = new Float32Array(grid.length * 3); grid.forEach(([u, v], i) => { const k = (Math.floor(v * RH) * RW + Math.floor(u * RW)) * 4; for (let c = 0; c < 3; c++) a[i * 3 + c] = ref[k + c]; }); level(a); let best = -1;
+    for (const sx of [.92, 1, 1.08]) for (const sy of [.88, .95, 1, 1.06]) for (let dx = -.06; dx < .07; dx += .03) for (let dy = -.08; dy < .09; dy += .04) {
+      grid.forEach(([u, v], i) => { const X = Math.max(0, Math.min(SW - 1, Math.floor((((u - .5) * sx + .5 + dx) + .12) / 1.24 * SW))), Y = Math.max(0, Math.min(SH - 1, Math.floor((((v - .5) * sy + .5 + dy) + .12) / 1.24 * SH))), k = (Y * SW + X) * 4; for (let c = 0; c < 3; c++) b[i * 3 + c] = shot[k + c]; });
+      level(b); let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; if (s / 3 > best) best = s / 3;
+    }
+    return best;
+  }
+  return { RW, RH, SW, SH, alike, N, corners, flatten, even, ink, part, words, foot };
 })();
 if (typeof module !== 'undefined') module.exports = Find;

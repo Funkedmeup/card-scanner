@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <link rel="preload" href="fonts/cabin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"></head><body>
 <main id="cam" hidden>
-  <video id="video" autoplay muted playsinline aria-label="Live camera"></video>
+  <video id="video" autoplay muted playsinline aria-hidden="true"></video><canvas id="view" role="img" aria-label="Live camera"></canvas>
   <div id="guide"><i></i><i></i><i></i><i></i><div class="sweep"></div><svg viewBox="0 0 100 100" aria-hidden="true"><polygon id="trace" points=""/></svg></div>
   <div class="foot"><p id="hint" role="status"></p><button id="match" hidden></button><div class="nav"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button></div></div>
   <button id="torch" hidden aria-pressed="false" aria-label="Light"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 6 13.5h5L10.5 21 18 10h-5.200z"/></svg></button>

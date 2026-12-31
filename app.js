@@ -63,8 +63,19 @@ async function startCam() {
   starting = false; if (document.hidden && live) stopCam(); else base(); fresh();
 }
 function base() { $('cam').hidden = failed; $('start').hidden = !failed; }
-function stopCam() { stream?.getTracks().forEach(t => t.stop()); stream = null; live = false; $('video').srcObject = null; base(); }
+function stopCam() { const c = $('view'); c.width = c.width; stream?.getTracks().forEach(t => t.stop()); stream = null; live = false; $('video').srcObject = null; base(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (live) stopCam(); } else startCam(); });
+/* iPhones can lay out a camera video at the wrong size, so the app draws the picture itself, filling the screen.
+   square() below uses the same sums, so the frame and the outline always match what is shown. */
+function mirror() {
+  const v = $('video'), c = $('view'), W = v.videoWidth, H = v.videoHeight, w = c.clientWidth, h = c.clientHeight;
+  if (live && W && w && !open()) {
+    const d = Math.min(2, devicePixelRatio || 1), cw = Math.round(w * d), ch = Math.round(h * d); if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+    const s = Math.max(w / W, h / H), sw = w / s, sh = h / s; c.getContext('2d', { alpha: false }).drawImage(v, (W - sw) / 2, (H - sh) / 2, sw, sh, 0, 0, cw, ch);
+  }
+  if (v.requestVideoFrameCallback && live && !open()) v.requestVideoFrameCallback(mirror); else setTimeout(mirror, 120);
+}
+mirror();
 function square() { // the square on screen, in camera pixels
   const v = $('video'), g = $('guide').getBoundingClientRect(), b = v.getBoundingClientRect(), W = v.videoWidth, H = v.videoHeight; if (!W || !b.width) return null;
   const s = Math.max(b.width / W, b.height / H), side = Math.min(g.width / s, W, H), x = (g.left + g.width / 2 - b.left + (W * s - b.width) / 2) / s - side / 2, y = (g.top + g.height / 2 - b.top + (H * s - b.height) / 2) / s - side / 2;
@@ -84,30 +95,48 @@ async function look(shot, at, track, turn) {
   const words = team[0].recognize(picture(Find.words(src, q, turn))), foot = team[1].recognize(picture(Find.foot(src, q, track.result().side, turn % 2 && !at.other)));
   const [a, b] = await Promise.all([words, foot]), list = a.data.words.filter(w => w.confidence > 20).map(w => [w.text, w.confidence]);
   const alone = Match.tracker().add(list, b.data.text), so = track.result(); if (alone.named && so.named && alone.list[0].key !== so.list[0].key) track.clear(); // a different card has been put down
-  return Object.assign(track.add(list, b.data.text), { photo: () => { const w = 900, h = 1257, d = new Uint8ClampedArray(w * h * 4); Find.flatten(src, Find.part(q, -.02, -.02, 1.02, 1.02), w, h, d); return picture({ data: d, width: w, height: h }); } });
+  return Object.assign(track.add(list, b.data.text), { scan: () => { const s = canvas(400, 400), x = s.getContext('2d'), o = new Uint8ClampedArray(Find.SW * Find.SH * 4); x.imageSmoothingQuality = 'high'; x.drawImage(shot, 0, 0, 400, 400); return Find.flatten(x.getImageData(0, 0, 400, 400), Find.part(q.map(p => [p[0] / n * 400, p[1] / n * 400]), -.12, -.12, 1.12, 1.12), Find.SW, Find.SH, o); }, photo: () => { const w = 900, h = 1257, d = new Uint8ClampedArray(w * h * 4); Find.flatten(src, Find.part(q, -.02, -.02, 1.02, 1.02), w, h, d); return picture({ data: d, width: w, height: h }); } });
+}
+
+/* Same card, several printings: compare the scan with each printing's picture. Skipped if the picture site won't allow it. */
+const clean = new Map(); let artOpen = true;
+async function cleanArt(c) {
+  if (clean.has(c.id)) return clean.get(c.id); const u = art(c); if (!u || !artOpen) return null; let r;
+  try { r = await fetch(u, { mode: 'cors', cache: 'no-cache', signal: AbortSignal.timeout?.(6000) }); } catch (e) { if (e.name !== 'TimeoutError' && ![...clean.values()].some(Boolean)) artOpen = false; return null; }
+  let out = null; if (r.ok) try { const b = await createImageBitmap(await r.blob()), m = canvas(Find.RW * 4, Find.RH * 4), s = canvas(Find.RW, Find.RH), x = s.getContext('2d'); m.getContext('2d').drawImage(b, 0, 0, m.width, m.height); x.imageSmoothingQuality = 'high'; x.drawImage(m, 0, 0, s.width, s.height); out = x.getImageData(0, 0, s.width, s.height).data; } catch {}
+  clean.set(c.id, out); return out;
+}
+async function compareArt(m, seen) { // returns {id: likeness}; keeps each printing's best score so far
+  const key = m.list[0].key, kin = m.list.filter(c => c.key === key).slice(0, 18); if (kin.length < 2 || !artOpen) return null;
+  const refs = await Promise.all(kin.map(cleanArt)); if (!refs.some(Boolean)) return null; const scan = m.scan();
+  kin.forEach((c, i) => { if (refs[i]) seen.set(c.id, Math.max(seen.get(c.id) ?? -1, Find.alike(refs[i], scan))); }); return seen;
 }
 
 /* Hands-free: keep looking, add up what each look reads, and show the card once it is certain. */
-const track = Match.tracker(); let shown = null, turn = 0, missing = 0, looks = 0, latest = null, epoch = 0;
-function fresh() { track.clear(); epoch++; turn = looks = missing = 0; latest = null; $('match').hidden = true; hint(IDLE); }
+const track = Match.tracker(); let shown = null, turn = 0, missing = 0, looks = 0, latest = null, epoch = 0, likeness = new Map(), asked = '';
+function fresh() { track.clear(); epoch++; turn = looks = missing = 0; latest = null; likeness = new Map(); $('match').hidden = true; hint(IDLE); }
+function gloom() { const d = lx.getImageData(60, 60, 120, 120).data; let s = 0; for (let i = 0; i < d.length; i += 16) s += Math.max(d[i], d[i + 1], d[i + 2]); return s / (d.length / 16) < 88; } // is the middle of the last look dim?
 const wait = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   try { await ready; await getCrew(); } catch { hint('Card reading didn’t start. Check your connection, then reopen the app.'); return; }
   for (;;) {
     if (!live || open() || document.hidden) { await wait(200); continue; }
-    const r = square(); if (!r) { await wait(150); continue; }
+    const r = square(); if (!r) { await wait(150); continue; } const dark = gloom();
     const side = Math.min(1700, r[2]), shot = canvas(side, side); shot.getContext('2d', { willReadFrequently: true }).drawImage($('video'), ...r, 0, 0, side, side);
     const at = outline(shot, 0, 0, side, side); trace(at);
-    if (!at || at.score < 1.45) { if (++missing > 6) { if (looks || shown) { shown = null; fresh(); } hint(IDLE); } await wait(110); continue; }
+    if (!at || at.score < 1.45) { if (++missing > 6) { if (looks || shown || asked) { shown = null; asked = ''; fresh(); } hint(IDLE); } await wait(110); continue; }
     missing = 0; const mine = epoch; let m;
     try { m = await look(shot, at, track, turn++); } catch { await wait(400); continue; }
-    if (mine !== epoch || open() || !live) continue; looks++; latest = m;
+    if (mine !== epoch || open() || !live) continue; looks++;
+    if (m.named && !m.sure) { if (likeness.key !== m.list[0].key) { likeness = new Map(); likeness.key = m.list[0].key; } const s = await compareArt(m, likeness).catch(() => null); if (mine !== epoch || open() || !live) continue; if (s) Object.assign(m, track.see(s)); }
+    latest = m;
     if (m.sure) {
       const c = m.list[0]; if (shown === c.id) { hint(`${c.name} is done. Show another card`); track.clear(); looks = 0; continue; }
       shown = c.id; guesses = m.list; shots.set(c.id, m.photo()); navigator.vibrate?.(40); trace(null); pick(c); continue;
     }
     if (m.named && m.list[0].id === shown) { hint(`${m.list[0].name} is done. Show another card`); $('match').hidden = true; continue; }
-    hint(m.named ? `${m.list[0].name}. Checking which printing…` : looks < 3 ? 'Reading…' : looks < 7 ? 'Tilt it a little to move the glare' : 'Move back a bit until the print is sharp');
+    hint(m.named ? `${m.list[0].name}. Checking which printing…` : dark && looks > 1 && !$('torch').hidden && $('torch').getAttribute('aria-pressed') !== 'true' ? 'It’s dark. Tap the bolt for light' : looks < 3 ? 'Reading…' : looks < 7 ? 'Tilt it a little to move the glare' : 'Move back a bit until the print is sharp');
+    if (m.named && looks >= 8 && asked !== m.list[0].key) { asked = m.list[0].key; $('match').click(); continue; } // can't tell the printings apart: show them
     $('match').hidden = !(looks >= 5 && (m.named || looks >= 9)); $('match').textContent = m.named ? `Pick the ${m.list[0].name}` : 'Find it myself';
   }
 })();
@@ -126,7 +155,7 @@ async function readPhoto(img) {
     for (const part of [1, .62]) {
       const side = Math.max(W, H) * part, n = Math.min(2400, Math.round(side)), c = canvas(n, n), x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#777'; x.fillRect(0, 0, n, n); const k = n / side; x.drawImage(img, (n - W * k) / 2, (n - H * k) / 2, W * k, H * k);
       const at = outline(c, 0, 0, n, n); if (!at) continue;
-      for (let i = 0; i < 4; i++) { const now = await look(c, at, t, i); tries++; if (now.named || !m?.named) m = now; if (now.sure) break; }
+      const same = new Map(); for (let i = 0; i < 5; i++) { const now = await look(c, at, t, i); tries++; if (now.named && !now.sure) { const s = await compareArt(now, same).catch(() => null); if (s) Object.assign(now, t.see(s)); } if (now.named || !m?.named) m = now; if (now.sure) break; }
       if (m?.named) break; t.clear();
     }
   } catch { return findView('Couldn’t read that photo', 'Search for the card instead.'); }
@@ -207,7 +236,7 @@ $('save').onclick = () => { const i = saved.findIndex(x => x.id === card.id); if
 /* ---------- find ---------- */
 function findView(t, m) { $('findTitle').textContent = t; $('findMsg').textContent = m; $('q').value = ''; $('hits').replaceChildren(); }
 const plainTint = () => document.documentElement.style.setProperty('--tint', '#c42f2b');
-function choose(l) { guesses = l; show('find'); findView(l.length ? 'Which one is it?' : 'Couldn’t read that card', l.length ? 'Match the picture and the number at the bottom.' : 'Search for it by name.'); hits(l); }
+function choose(l) { guesses = l; show('find'); findView(l.length ? `Which ${l.every(c => c.key === l[0].key) ? l[0].name : 'one'} is it?` : 'Couldn’t read that card', l.length ? 'Match the picture and the number at the bottom.' : 'Search for it by name.'); hits(l); }
 const art = c => c.series ? `https://assets.tcgdex.net/en/${c.series}/${c.sid}/${c.num}/low.webp` : '';
 function hits(l) { $('hits').replaceChildren(...l.slice(0, 30).map(c => { const b = el('button'), i = el('img'); i.className = 'cardpic'; i.alt = ''; i.loading = 'lazy'; i.onerror = () => { i.onerror = null; get(`${API}/cards/${encodeURIComponent(c.id)}`).then(d => { if (d.image) i.src = d.image + '/low.webp'; }).catch(() => {}); }; if (art(c)) i.src = art(c); else i.onerror(); b.append(i, c.name, el('span', `${c.set} ${c.num}`)); b.onclick = () => { shown = c.id; pick(c); }; return b; })); }
 let typing; $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(async () => { try { await ready; } catch { return; } const v = $('q').value; if (!v.trim()) return hits(guesses); const l = Match.search(v); hits(l); $('findMsg').textContent = l.length ? '' : 'No card matches that. Check the spelling, or use only the name.'; }, 250); };

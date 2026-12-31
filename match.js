@@ -34,13 +34,21 @@ const Match = (() => {
     if (seen.has(w)) return seen.get(w); let out = [];
     if (vocab.has(w)) out = [[vocab.get(w), 1]];
     else if (w.length >= 5) { const max = w.length >= 9 ? 2 : 1; let best = max + 1; for (let n = w.length - max; n <= w.length + max; n++) for (const v of byLen[n] || []) { const d = dist(w, v, Math.min(best, max)); if (d < best) { best = d; out = []; } if (d === best && d <= max) out.push(vocab.get(v)); } out = out.length && out.length <= 4 ? out.map(i => [i, (best === 1 ? .7 : .5) / out.length]) : []; }
+    // Two words run together ("trinitycharge"): split them where both halves are card words.
+    if (!out.length && w.length >= 9) { let best = 0; for (let i = 4; i <= w.length - 4; i++) for (const skip of [0, 1]) { const a = w.slice(0, i), b = w.slice(i + skip); if (b.length < 4) continue; const x = half(a), y = half(b), v = (x ? x[1] : 0) + (y ? y[1] : 0); if (x && y && v > best) { best = v; out = [x, y]; } } }
     if (seen.size > 6000) seen.clear(); seen.set(w, out); return out;
+  }
+  const halves = new Map();
+  function half(w) { // like lookup, for part of a run-together word: exact, or one letter off when long enough
+    if (vocab.has(w)) return [vocab.get(w), .8]; if (w.length < 6) return null; if (halves.has(w)) return halves.get(w);
+    let hit = null; for (let n = w.length - 1; n <= w.length + 1 && !hit; n++) for (const v of byLen[n] || []) if (dist(w, v, 1) <= 1) { hit = [vocab.get(v), .5]; break; }
+    if (halves.size > 4000) halves.clear(); halves.set(w, hit); return hit;
   }
   const digits = s => s.toUpperCase().replace(/[OQD]/g, '0').replace(/[IL|]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2');
 
   /* Evidence builds up over several camera frames, then fades, so one bad frame can't decide anything. */
   function tracker() {
-    let frames = [];
+    let frames = [], looks = new Map(); // looks: how closely each printing's picture matches the scan
     function add(list, extra = '') { // list: [[text, confidence 0-100], ...]; extra: text from a closer look at the number
       const w = new Map(), nums = new Set();
       for (const [t, c] of list) { for (const x of words(t)) for (const [i, q] of lookup(x)) w.set(i, Math.max(w.get(i) || 0, q * (c > 60 ? 1 : .75))); for (const n of t.match(/\d+/g) || []) nums.add(+n); }
@@ -52,7 +60,7 @@ const Match = (() => {
       const s = new Map(), strong = new Map(); for (const [i, q] of w) for (const p of post[i]) { const g = p >> 2, v = q * idf[i] * WEIGHT[p & 3]; s.set(g, (s.get(g) || 0) + v); if (p & 3) strong.set(g, (strong.get(g) || 0) + v); }
       let tops = [...s].map(([g, v]) => [g, v * (.4 + .6 * Math.min(1, v / total[g])) + (hps[g] && nums.has(hps[g]) ? 3 : 0), v / total[g]]).sort((a, b) => b[1] - a[1]).slice(0, 60);
       if (!tops.length) return { sure: false, list: [] };
-      const flat = digits(raw.replace(/[ \t]+/g, '')), upper = raw.toUpperCase(), all = [];
+      const flat = digits(raw.replace(/\s*[\/]\s*/g, '/').replace(/[ \t]+/g, '')), upper = raw.toUpperCase(), all = [];
       const put = (c, v) => all.push({ c, text: v, own: strong.get(c.g) || 0, no: number(c, flat, upper), pts: 0 });
       for (const [g, v] of tops) { if (v < tops[0][1] * .45) break; for (const c of groupCards[g]) put(c, v); }
       // Bring in every printing of the leading cards, so the number can pick between them all.
@@ -60,16 +68,18 @@ const Match = (() => {
       // Printings of one card share their wording, so between them the number counts most and the wording little.
       const best = new Map(), bestOwn = new Map(); for (const a of all) { best.set(a.c.key, Math.max(best.get(a.c.key) || 0, a.text)); bestOwn.set(a.c.key, Math.max(bestOwn.get(a.c.key) || 0, a.own)); }
       // Between printings, attacks and artist matter; flavour text is often reused or missing from the list, so it hardly does.
-      for (const a of all) { const t = best.get(a.c.key); a.pts = t - Math.max(0, t - a.text) * .12 - (bestOwn.get(a.c.key) - a.own) * .5 + a.no; } all.sort((a, b) => b.pts - a.pts || b.c.year - a.c.year);
+      for (const a of all) { const t = best.get(a.c.key); a.pts = t - Math.max(0, t - a.text) * .12 - (bestOwn.get(a.c.key) - a.own) * .5 + a.no; const v = looks.get(a.c.id); if (v != null) { const top = Math.max(...looks.values()); a.art = v; if (top > .5) a.pts += v > top - .07 ? 8 : -Math.min(14, (top - v) * 60); } } all.sort((a, b) => b.pts - a.pts || b.c.year - a.c.year);
       const a = all[0], b = all[1], gap = b ? a.pts - b.pts : 99, rival = all.find(x => x.c.key !== a.c.key), clear = !rival || a.pts - rival.pts > Math.max(7, a.pts * .15);
       const kin = all.filter(x => x !== a && x.c.key === a.c.key && x.own > a.own - 12);
       // Sure means the wording stands out from every other card, and the number (or there being no other printing) settles which printing it is.
-      const named = clear && best.get(a.c.key) >= 18, sure = named && gap > 4 && (a.no >= 9 || (a.no >= 6 && kin.every(x => x.no < a.no - 4)) || (frames.length >= 4 && a.no >= 5 && kin.every(x => x.no < 1)) || !kin.length || (gap > 9 && a.text > 40));
+      const named = clear && best.get(a.c.key) >= 18, sure = named && gap > 4 && (pictured(a, all) || a.no >= 9 || (a.no >= 6 && kin.every(x => x.no < a.no - 4)) || !kin.length || (gap > 9 && a.text > 40));
       const eras = new Set(all.filter(x => x.c.key === a.c.key).map(x => x.c.year >= 2017 ? 'left' : 'right')), side = named && eras.size === 1 ? [...eras][0] : ''; // which corner holds the number
       return { sure, named, side, list: all.slice(0, 24).map(x => x.c), top: all.slice(0, 5) };
     }
-    return { add, result, peek(list) { const keep = frames.slice(), r = add(list); frames = keep; return r; }, clear() { frames = []; }, get size() { return frames.length; } };
+    return { add, result, peek(list) { const keep = frames.slice(), r = add(list); frames = keep; return r; }, see(m) { looks = m; return result(); }, clear() { frames = []; looks = new Map(); }, get size() { return frames.length; } };
   }
+  // The picture settles it when this printing matches well and every other printing of the card was compared and looks clearly different.
+  function pictured(a, all) { return a.art > .55 && all.every(x => x === a || x.c.key !== a.c.key || (x.art != null && x.art < a.art - .1)); }
   // How well this one card's printed number shows up in what was read.
   const cache = new Map();
   function number(c, flat, upper) {

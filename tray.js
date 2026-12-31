@@ -8,7 +8,7 @@ function add(c, grade, face, made) {
   const key = keyOf({ id: c.id, grade }), had = tray.find(x => x !== made && keyOf(x) === key); last = { key, any: c.key, face, away: false, off: 0 };
   if (had && made) { had.qty = (had.qty || 1) + 1; keep(had); return toast(had, `Now ${had.qty} of ${had.name}`, 'Undo', () => { had.qty--; keep(had); }); }
   if (had) { navigator.vibrate?.(20); return toast(had, `${had.name} is already in the tray`, 'Add another', () => { had.qty = (had.qty || 1) + 1; keep(had); }); }
-  const n = made || { id: c.id, name: c.name, set: c.set, num: c.num, total: c.total, kind: 0, ...(grade ? { grade } : {}) }; n.uid = uid(); n.qty = made?.qty || 1; const p = shots.get(c.id); if (p?.width && !made) try { n.tint = tintOf(p) || undefined; } catch {}
+  const n = made || { id: c.id, name: c.name, set: c.set, num: c.num, total: c.total, kind: 0, ...(grade ? { grade } : {}) }; n.uid = uid(); n.qty = made?.qty || 1;
   tray.unshift(n); saveTray(); drawTray(true); navigator.vibrate?.(40); toast(n, '', 'Undo', () => { tray = tray.filter(x => x !== n); saveTray(); drawTray(); if (last?.key === key) last.away = true; }); fill(n);
 }
 async function fill(c) { c.busy = true; drawTray(); getRates(); try { await priceInto(c); } catch {} delete c.busy; if (tray.includes(c)) saveTray(); drawTray(); if (told?.c === c) toastText(); if (!$('trade').hidden) drawTrade(); }
@@ -21,12 +21,14 @@ let told = null, toastT;
 function toastText() { const { c, text } = told; if (!text) { const v = each(c); $('toastText').textContent = `${c.name}${c.grade ? ' ' + Grade.name(c.grade) : ''}${v != null ? '  ' + plainMoney(v) : c.busy ? '' : c.grade && !c.grade.score ? '. Tap it to set the grade' : '. No price yet'}`; } else $('toastText').textContent = text; }
 function toast(c, text, act, run, ms = 5000) { told = { c, text }; toastText(); $('toastDo').textContent = act; $('toastDo').onclick = () => { $('toast').hidden = true; told = null; run(); }; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; told = null; }, ms); }
 
+const thumbs = new Map(); // the tray's picture elements, kept between redraws so they don't blink
+function thumb(c) { const k = c.uid + c.id + (c.image || ''); let i = thumbs.get(k); if (!i) { i = pic(c); i.loading = 'eager'; thumbs.set(k, i); } return i; }
 function drawTray(fresh) {
-  const n = many(), sum = tray.reduce((s, c) => s + (each(c) || 0) * (c.qty || 1), 0); $('trayNone').hidden = n > 0; $('trayBar').hidden = $('strip').hidden = !n; if (!n) return;
+  const n = many(), sum = tray.reduce((s, c) => s + (each(c) || 0) * (c.qty || 1), 0); $('trayNone').hidden = n > 0; $('trayBar').hidden = $('strip').hidden = !n; if (!n) { thumbs.clear(); return; }
   $('trayCount').textContent = cards(n); $('traySum').textContent = plainMoney(sum);
   $('strip').replaceChildren(...tray.map((c, i) => {
     const b = el('button'), v = each(c), s = el('span', v != null ? plainMoney(v) : c.busy ? '…' : c.grade ? c.grade.score ? 'Set price' : 'Set grade' : c.got ? 'No price' : 'Retry'); if (v == null && !c.busy) s.className = 'todo';
-    b.setAttribute('aria-label', `${c.name}, ${s.textContent}`); if (fresh && !i) b.className = 'new'; b.append(pic(c), s); if (c.qty > 1) { const q = el('b', '×' + c.qty); q.className = 'qty'; b.append(q); } if (c.grade) { const g = el('b', Grade.name(c.grade)); g.className = 'gr'; b.append(g); }
+    b.setAttribute('aria-label', `${c.name}, ${s.textContent}`); if (fresh && !i) b.className = 'new'; b.append(thumb(c), s); if (c.qty > 1) { const q = el('b', '×' + c.qty); q.className = 'qty'; b.append(q); } if (c.grade) { const g = el('b', Grade.name(c.grade)); g.className = 'gr'; b.append(g); }
     b.onclick = () => { if (!open()) { guesses = guesses.some(x => x.id === c.id) ? guesses : []; openCard(c, 'tray'); } }; return b;
   })); if (fresh) $('strip').scrollLeft = 0;
 }
@@ -56,7 +58,7 @@ function drawTrade(typing) {
 const offerText = c => { const o = offer(c); return o == null ? 'No price' : plainMoney(o * (c.qty || 1)); };
 function setRate(p) { pct = p; mem.set('pct', p); $('trPct').value = ''; drawTrade($('trRates')); }
 $('trPct').oninput = () => { const v = amount($('trPct').value); if (v > 0 && v <= 200) { pct = v; mem.set('pct', v); } drawTrade($('trPct')); };
-$('toTrade').onclick = () => { getRates(); plainTint(); show('trade'); drawTrade(); catchUp(); };
+$('toTrade').onclick = () => { getRates(); show('trade'); drawTrade(); catchUp(); };
 /* Moves the tray into My cards. paid: also records what was paid, so profit shows there. */
 function keepAll(paid) {
   const n = many(), text = paid ? `${cards(n)} bought for ${plainMoney(total(pct))}` : `${cards(n)} saved to My cards`;
@@ -69,7 +71,9 @@ function keepAll(paid) {
   }); show(null);
 }
 $('trBuy').onclick = () => keepAll(true); $('trSave').onclick = () => keepAll(false);
-$('trClear').onclick = () => { const n = many(); undoable(`${cards(n)} cleared`, () => { tray = []; }); show(null); };
+/* Wipes the tray in one tap, ready for the next trade. My cards isn't touched, and Undo brings it back. */
+const reset = () => { const n = many(); if (!n) return; undoable(`${cards(n)} cleared`, () => { tray = []; }); fresh(); };
+$('reset').onclick = reset; $('trClear').onclick = () => { reset(); show(null); };
 $('trShare').onclick = async () => {
   const lines = tray.map(c => { const v = each(c), o = offer(c), q = c.qty || 1, k = c.grade ? Grade.name(c.grade) : c.kinds?.length > 1 ? c.kinds[c.kind].label : ''; return `${q > 1 ? q + ' × ' : ''}${[c.name, fullNo(c), k].filter(Boolean).join(' ')}: ${v == null ? 'no price' : `${plainMoney(o * q)} (market ${plainMoney(v * q)})`}`; });
   const text = [`${pct === DAVE ? 'Dave’s Price (75%)' : `Offer at ${pct}% of market`}: ${plainMoney(total(pct))} ${code1()} for ${cards(many())}`, '', ...lines, '', `Market prices checked ${new Date().toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}.`].join('\n');

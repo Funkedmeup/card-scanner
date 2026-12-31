@@ -59,9 +59,9 @@ const Match = (() => {
       for (const f of frames) { for (const [i, q] of f.w) w.set(i, 1 - (1 - (w.get(i) || 0)) * (1 - q * .85)); for (const n of f.nums) nums.set(n, 1); raw += '\n' + f.raw; }
       const s = new Map(), strong = new Map(), title = new Map(); for (const [i, q] of w) for (const p of post[i]) { const g = p >> 2, v = q * idf[i] * WEIGHT[p & 3]; if ((p & 3) === 3) title.set(g, Math.max(title.get(g) || 0, q * idf[i])); s.set(g, (s.get(g) || 0) + v); if (p & 3) strong.set(g, (strong.get(g) || 0) + v); }
       let tops = [...s].map(([g, v]) => [g, v * (.4 + .6 * Math.min(1, v / total[g])) + (hps[g] && nums.has(hps[g]) ? 3 : 0), v / total[g]]).sort((a, b) => b[1] - a[1]).slice(0, 60);
-      if (!tops.length) return { sure: false, named: false, side: '', title: false, list: [], top: [] };
+      if (!tops.length) return { sure: false, named: false, side: '', title: false, names: new Set(), list: [], top: [] };
       const flat = digits(raw.replace(/\s*[\/]\s*/g, '/').replace(/[ \t]+/g, '')), upper = raw.toUpperCase(), all = [];
-      const put = (c, v) => all.push({ c, text: v, own: strong.get(c.g) || 0, no: Math.min(18, number(c, flat, upper) + (lab ? labelled(c, lab) : 0)), pts: 0 });
+      const put = (c, v) => all.push({ c, text: v, own: strong.get(c.g) || 0, name: title.get(c.g) || 0, no: Math.min(18, number(c, flat, upper) + (lab ? labelled(c, lab) : 0)), pts: 0 });
       for (const [g, v] of tops) { if (v < tops[0][1] * .45) break; for (const c of groupCards[g]) put(c, v); }
       // Bring in every printing of the leading cards, so the number can pick between them all.
       const keys = new Set(all.slice(0, 12).map(x => x.c.key)), had = new Set(all.map(x => x.c)); for (const k of keys) for (const c of byKey.get(k)) if (!had.has(c)) put(c, s.get(c.g) || 0);
@@ -76,7 +76,7 @@ const Match = (() => {
       const plainly = a.no >= 14 && best.get(a.c.key) >= 9 && (title.get(a.c.g) || 0) >= 3.5 && !/VOLVES|FROM/.test(upper);
       const named = clear && (best.get(a.c.key) >= 18 || plainly), sure = named && gap > 4 && (pictured(a, all) || a.no >= 9 || (a.no >= 6 && kin.every(x => x.no < a.no - 4)) || !kin.length || (gap > 9 && a.text > 40));
       const eras = new Set(all.filter(x => x.c.key === a.c.key).map(x => x.c.year >= 2017 ? 'left' : 'right')), side = named && eras.size === 1 ? [...eras][0] : ''; // which corner holds the number
-      return { sure, named, likely: named || (best.get(a.c.key) >= 12 && (!rival || a.pts - rival.pts > 2)), side, title: Math.max(0, ...title.values()) >= 3.5, list: all.slice(0, 24).map(x => x.c), top: all.slice(0, 5) };
+      return { sure, named, likely: named || (best.get(a.c.key) >= 12 && (!rival || a.pts - rival.pts > 2)), side, title: Math.max(0, ...title.values()) >= 3.5, names: new Set([...title].filter(x => x[1] >= 3.5).map(x => groupCards[x[0]][0].key)), list: all.slice(0, 24).map(x => x.c), top: all.slice(0, 5) };
     }
     return { add, result, peek(list) { const keep = frames.slice(), r = add(list); frames = keep; return r; }, see(m) { looks = m; return result(); }, label(t) { lab = t; return result(); }, clear() { frames = []; looks = new Map(); lab = null; }, get size() { return frames.length; } };
   }

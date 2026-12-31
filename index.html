@@ -1,23 +1,24 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Card scanner</title>
+<title>Frostyy Card Scanner</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101113">
+<meta name="theme-color" content="#050a14">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Card scanner">
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Frostyy">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/cabin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"></head><body>
 <main id="cam" hidden>
   <video id="video" autoplay muted playsinline aria-hidden="true"></video><canvas id="view" role="img" aria-label="Live camera"></canvas>
   <div id="guide"><i></i><i></i><i></i><i></i><div class="sweep"></div><svg viewBox="0 0 100 100" aria-hidden="true"><polygon id="trace" points=""/></svg></div>
   <p id="hint" role="status"></p>
-  <div class="foot"><button id="match" hidden></button><div id="toast" role="status" hidden><span id="toastText"></span><button id="toastDo"></button></div>
-  <section id="tray" aria-label="Scanned cards"><p id="trayNone">Scanned cards collect here</p><div id="trayBar" hidden><p><b id="traySum"></b> <span id="trayCount"></span></p><button id="toTrade">Trade value</button></div><div id="strip" hidden></div></section><div class="nav"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button></div></div>
+  <img id="brandMark" src="logo.svg" alt="Frostyy"><div id="toast" role="status" hidden><span id="toastText"></span><button id="toastDo"></button></div>
+  <div class="foot"><button id="match" hidden></button>
+  <section id="tray" aria-label="Scanned cards"><p id="trayNone"><span class="word" aria-hidden="true">FROST<b>YY</b></span>Scanned cards collect here</p><div id="trayBar" hidden><p><b id="traySum"></b><span id="trayCount"></span></p><button id="reset">Reset</button><button id="toTrade">Trade value</button></div><div id="strip" hidden></div></section><div class="nav"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button></div></div>
   <button id="torch" hidden aria-pressed="false" aria-label="Light"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 6 13.5h5L10.5 21 18 10h-5.200z"/></svg></button>
 </main>
 <main id="start" hidden>
-  <img src="icon-512.png" alt="">
+  <div class="lockup"><img src="logo.svg" alt=""><p class="word" aria-label="Frostyy">FROST<b>YY</b></p></div>
   <div><h1>What’s this card worth?</h1><p id="startMsg">Opening your camera…</p></div>
   <div class="go"><button class="big" id="open">Open camera</button><div class="nav"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button></div></div>
 </main>
@@ -81,7 +82,7 @@
   <p class="soft">Based on market prices for near mint cards. If a card is worn, type a lower price for it.</p>
   <p class="soft" id="trCredit" hidden><a href="https://www.pokeinvest.io" target="_blank" rel="noopener">Prices by PokeInvest</a></p>
   <p class="soft" id="trMsg" role="status"></p>
-  <div class="links"><button id="trShare">Share offer</button><button id="trClear">Clear tray</button></div>
+  <div class="links"><button id="trShare">Share offer</button><button id="trClear">Reset tray</button></div>
   <div class="dock two"><button class="main wide" id="trBuy"></button><button class="alt" id="trSave">Save, not bought</button><button class="alt back">Keep scanning</button></div>
 </section>
 <section class="sheet" id="find" hidden aria-label="Find a card">

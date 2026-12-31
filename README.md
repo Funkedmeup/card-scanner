@@ -17,6 +17,8 @@ Open it at https://funkedmeup.github.io/card-scanner/
 
 **Graded prices** come from [PokeInvest](https://www.pokeinvest.io) when you add your own free key on a graded card's page. The key stays on the phone and is sent only to PokeInvest. Without a key, type the price in.
 
+**Reset** empties the tray in one tap, with Undo. My cards isn't touched.
+
 **Trade value** totals the tray at 70%, 75% (Dave's Price), 80% and 90% of market, or any other percent, and can save the cards with what you paid.
 
 **Make a listing** fills in a title, description, price and photo to share. It doesn't post anywhere by itself.
@@ -26,3 +28,6 @@ Open it at https://funkedmeup.github.io/card-scanner/
 Card reading happens on the phone with Tesseract. Scanned and saved cards stay on the phone.
 
 Card names, text and pictures come from the [TCGdex cards database](https://github.com/tcgdex/cards-database) (MIT).
+
+
+The Frostyy name and logo belong to their owner.

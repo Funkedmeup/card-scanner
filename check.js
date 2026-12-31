@@ -86,11 +86,11 @@ $('ckBack').onclick = () => { show('result'); draw(); };
 function summaryImage(c) {
   const s = summary(c), W = 1080, P = 72, cv = document.createElement('canvas'), q = cv.getContext('2d'), F = (w, z) => { q.font = `${Math.min(w, 700)} ${z}px Cabin,"Gill Sans",system-ui,sans-serif`; };
   const wrap = (t, w) => { const L = ['']; for (const x of t.split(' ')) { const n = (L.at(-1) + ' ' + x).trim(); if (q.measureText(n).width > w && L.at(-1)) L.push(x); else L[L.length - 1] = n; } return L; };
-  const photo = shots.get(c.id), PW = photo ? 230 : 0, HW = W - 2 * P - (PW ? PW + 40 : 0), tint = getComputedStyle(document.documentElement).getPropertyValue('--tint').trim() || '#c42f2b';
+  const photo = shots.get(c.id), PW = photo ? 230 : 0, HW = W - 2 * P - (PW ? PW + 40 : 0) - 100, tint = '#07142e', mark = $('brandMark');
   const paint = real => {
     let y = 0; const put = (t, x, z, w, col, max, gap = 1.3) => { F(w, z); for (const l of wrap(t, max)) { y += z * gap; if (real) { q.fillStyle = col; q.fillText(l, x, y); } } };
     F(800, 72); const names = wrap(c.name, W - 2 * P); y = 64; const top = y;
-    if (real) { q.fillStyle = '#fff'; q.fillRect(0, 0, W, cv.height); q.fillStyle = tint; q.fillRect(0, 0, W, paint.head); if (photo) q.drawImage(photo, W - P - PW, 60, PW, PW * photo.height / photo.width); }
+    if (real) { q.fillStyle = '#fff'; q.fillRect(0, 0, W, cv.height); q.fillStyle = tint; q.fillRect(0, 0, W, paint.head); q.fillStyle = '#0b63f6'; q.fillRect(0, paint.head - 8, W, 8); if (mark?.complete && mark.naturalWidth) { const h = 96; q.drawImage(mark, W - P - (PW ? PW + 36 : 0) - h * .857, 56, h * .857, h); } if (photo) q.drawImage(photo, W - P - PW, 60, PW, PW * photo.height / photo.width); }
     put('Price check', P, 34, 600, '#fff', HW); put(c.name, P, 76, 700, '#fff', HW, 1.08); y += 8; put(cardLine(c), P, 34, 500, '#fff', HW); y = Math.max(y + 44, PW ? 60 + PW * photo.height / photo.width + 48 : 0); paint.head = y;
     y += 26; if (s.head) { put(s.head, P, 120, 800, '#1a181d', W - 2 * P, 1.05); y += 8; } put(s.line, P, 34, 500, '#625d66', W - 2 * P); y += 34;
     for (const x of s.g) {

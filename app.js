@@ -95,7 +95,7 @@ const say = i => async p => { const w = (await getCrew())[i], { data } = await w
 /* One look at a card: shot is a square canvas, at its outline. Adds what it reads to the tracker. */
 async function look(shot, at, track, turn) {
   await getCrew(); const n = shot.width, src = shot.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, n, n), px = a => a.map(p => [p[0] * n, p[1] * n]), q = px(turn % 2 && at.other ? at.other : at.at);
-  return Object.assign(await Read.look(src, q, turn, track, readers, turn % 2 && !at.other), { scan: () => { const s = canvas(400, 400), x = s.getContext('2d'), o = new Uint8ClampedArray(Find.SW * Find.SH * 4); x.imageSmoothingQuality = 'high'; x.drawImage(shot, 0, 0, 400, 400); return Find.flatten(x.getImageData(0, 0, 400, 400), Find.part(q.map(p => [p[0] / n * 400, p[1] / n * 400]), -.12, -.12, 1.12, 1.12), Find.SW, Find.SH, o); }, photo: () => { const w = 900, h = 1257, d = new Uint8ClampedArray(w * h * 4); Find.flatten(src, Find.part(q, -.02, -.02, 1.02, 1.02), w, h, d); return picture({ data: d, width: w, height: h }); }, free: () => { shot.width = 0; } });
+  return Object.assign(await Read.look(src, q, turn, track, readers, turn % 2 && !at.other, !last?.again), { scan: () => { const s = canvas(400, 400), x = s.getContext('2d'), o = new Uint8ClampedArray(Find.SW * Find.SH * 4); x.imageSmoothingQuality = 'high'; x.drawImage(shot, 0, 0, 400, 400); return Find.flatten(x.getImageData(0, 0, 400, 400), Find.part(q.map(p => [p[0] / n * 400, p[1] / n * 400]), -.12, -.12, 1.12, 1.12), Find.SW, Find.SH, o); }, photo: () => { const w = 900, h = 1257, d = new Uint8ClampedArray(w * h * 4); Find.flatten(src, Find.part(q, -.02, -.02, 1.02, 1.02), w, h, d); return picture({ data: d, width: w, height: h }); }, free: () => { shot.width = 0; } });
 }
 
 /* Same card, several printings: compare the scan with each printing's picture. Skipped if the picture site won't allow it. */
@@ -106,14 +106,14 @@ async function cleanArt(c) {
   let out = null; if (r.ok) try { const b = await createImageBitmap(await r.blob()), m = canvas(Find.RW * 4, Find.RH * 4), s = canvas(Find.RW, Find.RH), x = s.getContext('2d'); m.getContext('2d').drawImage(b, 0, 0, m.width, m.height); x.imageSmoothingQuality = 'high'; x.drawImage(m, 0, 0, s.width, s.height); out = x.getImageData(0, 0, s.width, s.height).data; } catch {}
   clean.set(c.id, out); return out;
 }
-async function compareArt(m, seen) { // returns {id: likeness}; keeps each printing's best score so far
+async function compareArt(m, seen, patient) { // returns {id: likeness}; keeps each printing's best score so far. Pictures still on their way are compared on a later look.
   const key = m.list[0].key, kin = m.list.filter(c => c.key === key).slice(0, 18); if (kin.length < 2 || !artOpen) return null;
-  const refs = await Promise.all(kin.map(cleanArt)); if (!refs.some(Boolean)) return null; const scan = m.scan();
-  kin.forEach((c, i) => { if (refs[i]) seen.set(c.id, Math.max(seen.get(c.id) ?? -1, Find.alike(refs[i], scan))); }); return seen;
+  const all = Promise.all(kin.map(cleanArt)); await (patient ? all : Promise.race([all, wait(250)])); const got = kin.filter(c => clean.get(c.id)); if (!got.length) return null; const scan = m.scan();
+  for (const c of got) if (!(seen.get(c.id) < .3)) seen.set(c.id, Math.max(seen.get(c.id) ?? -1, Find.alike(clean.get(c.id), scan))); return seen;
 }
 
 /* Hands-free: keep looking, add up what each look reads, and drop the card into the tray once it is certain. The camera never stops. */
-const track = Match.tracker(); let turn = 0, missing = 0, looks = 0, latest = null, epoch = 0, likeness = new Map(), asked = '', slab = null, slabLooks = 0;
+const track = Match.tracker(); let turn = 0, missing = 0, looks = 0, latest = null, epoch = 0, likeness = new Map(), asked = '', slab = null, slabLooks = 0, still = null, hurry = 0;
 let last = null, sight = null; // the card just added, and the one being read now: what each looks like, so a swap is noticed
 const unread = () => { track.clear(); latest?.free?.(); latest = null; turn = looks = slabLooks = 0; slab = null; likeness = new Map(); $('match').hidden = true; };
 function fresh() { unread(); epoch++; missing = 0; hint(IDLE); }
@@ -127,8 +127,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const r = square(); if (!r) { await wait(150); continue; } const dark = gloom();
     const side = Math.min(1700, r[2]), shot = canvas(side, side); shot.getContext('2d', { willReadFrequently: true }).drawImage($('video'), ...r, 0, 0, side, side);
     const at = outline(shot, 0, 0, side, side); trace(at);
-    if (!at || at.score < 1.45) { shot.width = 0; if (++missing > 1 && last) last.away = true; if (missing > 4) { asked = ''; if (looks) unread(); hint(last && tray.length ? NEXT : IDLE); } await wait(90); continue; }
+    if (!at || at.score < 1.45) { shot.width = 0; still = null; if (++missing > 1 && last) last.away = true; if (missing > 4) { asked = ''; if (looks) unread(); hint(last && tray.length ? NEXT : IDLE); } await wait(90); continue; }
     missing = 0;
+    // Wait for the hand to settle: a blurred look costs a second and reads nothing.
+    const spot = at.at.flat(), moved = !still || spot.some((v, i) => Math.abs(v - still[i]) > .06); still = spot; if (moved && hurry < 2) { hurry++; shot.width = 0; await wait(40); continue; } hurry = 0;
     // The card just added is still lying there: rest until it moves away or another one covers it. A card swapped halfway through starts afresh.
     const face = stampOf(at), old = last && !last.away ? last : looks ? sight : null;
     if (old?.face) { const v = Find.alike(old.face.ref, face.shot); if (v > .58) { old.off = 0; if (v > .7) old.face = face; if (old === last) { shot.width = 0; hint(NEXT); await wait(90); continue; } } else if (++old.off < 2) { shot.width = 0; await wait(40); continue; } else if (old !== last) unread(); }
@@ -144,7 +146,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       const g = slab ? { by: slab.by, score: slab.sure ? slab.score : '', cert: slab.cert } : null; if (last && !last.away && (last.key === keyOf({ id: c.id, grade: g }) || (!last.face && last.any === c.key))) { last.face = face; last.off = 0; unread(); continue; }
       guesses = m.list; keepShot(c.id, m.photo()); add(c, g, face); trace(null); unread(); continue;
     }
-    hint(m.named ? `${m.list[0].name}. Checking which printing…` : dark && looks > 1 && !$('torch').hidden && $('torch').getAttribute('aria-pressed') !== 'true' ? 'It’s dark. Tap the bolt for light' : looks < 3 ? 'Reading…' : looks < 7 ? 'Tilt it a little to move the glare' : 'Move back a bit until the print is sharp');
+    // Still the name of the card just added: most likely it is lying in the pile behind this one. Start again rather than get stuck on it.
+    if (m.named && last?.any === m.list[0].key && (last.again = (last.again || 0) + 1) < 4) { hint('Reading…'); unread(); continue; }
+    hint(m.named ? `${m.list[0].name}, which version?` : dark && looks > 1 && !$('torch').hidden && $('torch').getAttribute('aria-pressed') !== 'true' ? 'It’s dark. Tap the bolt for light' : looks < 3 ? 'Reading…' : looks < 7 ? 'Tilt it a little to move the glare' : 'Move back a bit until the print is sharp');
     if (m.named && looks >= 8 && asked !== m.list[0].key && last?.any !== m.list[0].key) { asked = m.list[0].key; $('match').click(); continue; } // can't tell the printings apart: show them
     $('match').hidden = !(looks >= 5 && (m.likely || looks >= 9)); $('match').textContent = m.likely ? `Pick the ${m.list[0].name}` : 'Find it myself';
   } catch (e) { console.error('scan', e); unread(); await wait(300); }
@@ -152,7 +156,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 $('match').onclick = () => { const m = latest, g = slab && { by: slab.by, score: slab.sure ? slab.score : '', cert: slab.cert }; if (m?.likely) { const p = m.photo(); for (const c of m.list.slice(0, 12)) keepShot(c.id, p); choose(m.list.filter(c => c.key === m.list[0].key), c => { asked = c.key; show(null); add(c, g, null); }); } else find(); };
 // The outline follows the card while it is being read.
 let goal = null, now = null;
-function trace(at) { goal = at && at.score >= 1.45 ? at.at.flat().map(v => v * 100) : null; $('guide').classList.toggle('on', !!goal); if (!goal) now = null; else if (!now) { now = [...goal]; glide(); } }
+let maybe = null; // a jump has to show up twice before the outline follows it
+function trace(at) { const to = at && at.score >= 1.45 ? at.at.flat().map(v => v * 100) : null, far = (a, b) => a.some((v, i) => Math.abs(v - b[i]) > 5); if (to && goal && far(to, goal) && !(maybe && !far(to, maybe))) { maybe = to; return; } maybe = null; goal = to; $('guide').classList.toggle('on', !!goal); if (!goal) now = null; else if (!now) { now = [...goal]; glide(); } }
 function glide() { if (!now || !goal) return; let far = 0; now = now.map((v, i) => { const d = goal[i] - v; far = Math.max(far, Math.abs(d)); return v + d * .22; }); $('trace').setAttribute('points', now.map(v => v.toFixed(2)).join(' ')); requestAnimationFrame(glide); }
 setInterval(() => { if (!live || open() || document.hidden) return; const r = square(); if (r) trace(outline($('video'), ...r)); }, 260);
 
@@ -164,7 +169,7 @@ async function readPhoto(img) {
     for (const part of [1, .62]) {
       const side = Math.max(W, H) * part, n = Math.min(2400, Math.round(side)), c = canvas(n, n), x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#777'; x.fillRect(0, 0, n, n); const k = n / side; x.drawImage(img, (n - W * k) / 2, (n - H * k) / 2, W * k, H * k);
       const at = outline(c, 0, 0, n, n); if (!at) continue;
-      const same = new Map(); for (let i = 0; i < 5; i++) { const now = await look(c, at, t, i); tries++; if (now.named && !now.sure) { const s = await compareArt(now, same).catch(() => null); if (s) Object.assign(now, t.see(s)); } if (now.named || !m?.named) m = now; if (now.sure) break; }
+      const same = new Map(); for (let i = 0; i < 5; i++) { const now = await look(c, at, t, i); tries++; if (now.named && !now.sure) { const s = await compareArt(now, same, true).catch(() => null); if (s) Object.assign(now, t.see(s)); } if (now.named || !m?.named) m = now; if (now.sure) break; }
       if (m?.named) break; t.clear();
     }
   } catch { return findView('Couldn’t read that photo', 'Search for the card instead.'); }
@@ -204,23 +209,13 @@ function conv(v, unit) { // [amount, currency shown]
 const money = (v, unit) => { const [a, c] = conv(v, unit); return a.toLocaleString('en-CA', { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol' }); };
 
 /* ---------- the card's own colour ---------- */
-const TYPE = { Fire: '#b8391f', Water: '#1f66ad', Grass: '#2c7a3c', Lightning: '#936500', Psychic: '#7c4099', Fighting: '#9a4a25', Darkness: '#2f3843', Metal: '#55616e', Fairy: '#b03c76', Dragon: '#75611f', Colorless: '#68635d' };
-function tintOf(photo) { // the main colour below the artwork in the scan, dark enough for white lettering
-  const c = canvas(24, 14), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(photo, photo.width * .08, photo.height * .55, photo.width * .84, photo.height * .3, 0, 0, 24, 14);
-  const d = x.getImageData(0, 0, 24, 14).data; let X = 0, Y = 0, S = 0; for (let i = 0; i < d.length; i += 4) { const a = d[i] / 255, b = d[i + 1] / 255, e = d[i + 2] / 255, hi = Math.max(a, b, e), lo = Math.min(a, b, e), n = hi - lo; if (n < .04) continue; const h = (hi === a ? ((b - e) / n + 6) % 6 : hi === b ? (e - a) / n + 2 : (a - b) / n + 4) * Math.PI / 3; X += Math.cos(h) * n; Y += Math.sin(h) * n; S += n; }
-  if (S / (d.length / 4) < .1 || Math.hypot(X, Y) / S < .55) return null;
-  let h = (Math.atan2(Y, X) * 180 / Math.PI + 360) % 360, sat = Math.min(68, 38 + S / (d.length / 4) * 90); if (h > 36 && h < 70) { h = 38; sat = 88; } // dark yellow turns to mud; gold doesn't
-  let l = 42; for (; l > 18; l--) if (1.05 / (shade(h, sat, l) + .05) >= 5.2) break; return `hsl(${h.toFixed(0)} ${sat.toFixed(0)}% ${l}%)`;
-}
-function shade(h, s, l) { s /= 100; l /= 100; const f = n => { const k = (n + h / 30) % 12, v = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(0) + .7152 * f(8) + .0722 * f(4); }
 // The number as printed: 017/086 on newer cards, 4/102 on older ones.
 const fullNo = c => c.num + (c.total && /^\d/.test(c.num) ? '/' + String(c.total).padStart(/^0/.test(c.num) || c.num.length === 3 ? 3 : 0, '0') : '');
-const paint = c => document.documentElement.style.setProperty('--tint', c?.tint || TYPE[c?.type] || '#3f4752');
 
 /* ---------- result ---------- */
 let from = null; // where the card was opened from: 'tray', 'trade', 'list', or null for a search or photo
 function openCard(c, where) { from = where; card = c; $('art').removeAttribute('src'); delete $('art').dataset.u; const m = Match.get(c.id); if (c.image) face(c, c.image); else if (m && art(m)) face(c, art(m).replace('/low.webp', '')); show('result'); price(); }
-function pick(c, grade) { const s = !grade && saved.find(x => x.id === c.id && !x.grade), n = s ? { ...s } : { uid: uid(), id: c.id, name: c.name, set: c.set, num: c.num, total: c.total, kind: 0, qty: 1, ...(grade ? { grade } : {}) }, p = shots.get(c.id); if (p) try { n.tint = tintOf(p) || n.tint; } catch {} openCard(n, null); }
+function pick(c, grade) { const s = !grade && saved.find(x => x.id === c.id && !x.grade), n = s ? { ...s } : { uid: uid(), id: c.id, name: c.name, set: c.set, num: c.num, total: c.total, kind: 0, qty: 1, ...(grade ? { grade } : {}) }; openCard(n, null); }
 /* Fetches prices into a card and shows them wherever that card is on screen. */
 async function priceInto(c, again) {
   const p = await priceSoon(c.id, again), was = c.kinds?.[c.kind]?.label; if (!p.kinds.length && c.kinds?.length) { c.got = Date.now(); return ''; } Object.assign(c, p); c.kind = Math.max(0, p.kinds.findIndex(k => k.label === was)); c.got = Date.now(); let msg = '';
@@ -237,7 +232,7 @@ const when = d => new Date(d).toLocaleString([], { month: 'short', day: 'numeric
 function draw(msg = '', wait = false) {
   const c = card, k = kindNow(c), inTray = tray.includes(c), mineToo = saved.includes(c) || saved.some(x => x.uid === c.uid);
   $('name').textContent = c.name; $('meta').textContent = [c.set, fullNo(c), c.rarity].filter(Boolean).join(' · '); $('slab').hidden = !c.grade; $('slab').textContent = c.grade ? c.grade.score ? Grade.name(c.grade) : c.grade.by + ' grade?' : '';
-  if (c.image) face(c, c.image); paint(c);
+  if (c.image) face(c, c.image);
   $('kinds').replaceChildren(...((c.kinds?.length || 0) > 1 ? c.kinds.map((x, i) => { const b = el('button', x.label); if (!c.grade) b.append(el('span', money(x.value, x.unit))); b.setAttribute('aria-pressed', i === c.kind); b.onclick = () => { c.kind = i; if (!c.grade) c.own = null; keep(c); draw(); if (c.grade?.score) price(); }; return b; }) : []));
   $('which').hidden = !((c.kinds?.length || 0) > 1);
   $('price').hidden = !k && wait; $('price').textContent = k ? money(k.value, k.unit) : 'No price yet'; $('price').className = !k ? 'nil' : $('price').textContent.length > 7 ? 'long' : ''; $('cur').hidden = !k;
@@ -250,7 +245,7 @@ function draw(msg = '', wait = false) {
 }
 /* Saves any change to a card, whether it is in the tray, in My cards, or neither. */
 const keep = c => { if (tray.includes(c)) { mem.set('tray', tray); drawTray(); if (!$('trade').hidden) drawTrade(); } const i = saved.findIndex(x => x.uid === c.uid); if (i >= 0) { saved[i] = c; mem.set('cards', saved); } };
-$('next').onclick = () => { if (from === 'list') { rows(); show('list'); } else if (from === 'trade') { plainTint(); drawTrade(); show('trade'); } else show(null); }; $('refresh').onclick = price;
+$('next').onclick = () => { if (from === 'list') { rows(); show('list'); } else if (from === 'trade') { drawTrade(); show('trade'); } else show(null); }; $('refresh').onclick = price;
 $('toTray').onclick = () => { const c = card; show(null); add(c, c.grade, null, saved.some(x => x.uid === c.uid) ? { ...c, qty: 1, deal: undefined } : c); };
 $('drop').onclick = () => { const c = card; next(); drop(c); }; const next = () => $('next').onclick();
 let swap = null; // the card being corrected with "Wrong card?"
@@ -262,7 +257,6 @@ $('less').onclick = () => { step(card, -1); draw(); }; $('more').onclick = () =>
 
 /* ---------- find ---------- */
 function findView(t, m) { $('findTitle').textContent = t; $('findMsg').textContent = m; $('q').value = ''; $('hits').replaceChildren(); }
-const plainTint = () => document.documentElement.style.setProperty('--tint', '#c42f2b');
 let chosen = null; // what tapping a card in the list does; opens it unless told otherwise
 function choose(l, then) { guesses = l; show('find'); chosen = then || null; findView(l.length ? `Which ${l.every(c => c.key === l[0].key) ? l[0].name : 'one'} is it?` : 'Couldn’t read that card', l.length ? 'Match the picture and the number at the bottom.' : 'Search for it by name.'); hits(l); }
 const art = c => c.series ? `https://assets.tcgdex.net/en/${c.series}/${c.sid}/${c.num}/low.webp` : '';
@@ -279,7 +273,7 @@ function rows(msg) {
   $('rows').replaceChildren(...saved.map(c => { const li = el('li'), b = el('button'), k = val(c); b.append(pic(c), el('strong', k ? money(k.value, k.unit) : 'No price'), c.name, el('span', [c.set, c.num].filter(Boolean).join(' '))); const tag = [c.grade ? Grade.name(c.grade) : k?.label === 'Normal' ? '' : c.kinds?.[c.kind]?.label, c.qty > 1 && '× ' + c.qty].filter(Boolean).join(' '); if (tag) b.append(el('span', tag));
     b.onclick = () => { guesses = []; openCard(c, 'list'); }; li.append(b); return li; }));
   const top = saved.filter(val).sort((a, b) => conv(val(b).value, val(b).unit)[0] - conv(val(a).value, val(a).unit)[0]).slice(0, 3); $('fan').replaceChildren(...top.reverse().map(pic));
-  $('none').hidden = !!saved.length; $('rows').hidden = $('all').hidden = $('csv').hidden = !saved.length; document.documentElement.style.setProperty('--tint', '#c42f2b');
+  $('none').hidden = !!saved.length; $('rows').hidden = $('all').hidden = $('csv').hidden = !saved.length;
 }
 $('all').onclick = async () => { $('all').disabled = true; getRates(); let n = 0, bad = 0; for (const c of [...saved]) { rows(`Checking ${++n} of ${saved.length}…`); try { await priceInto(c, true); } catch { bad++; } } $('all').disabled = false; rows(bad ? `${bad} couldn’t be refreshed. Those show the last price.` : ''); };
 $('csv').onclick = async () => {
@@ -291,7 +285,7 @@ $('csv').onclick = async () => {
 
 /* ---------- buttons and start ---------- */
 const plainMoney = n => n.toLocaleString('en-CA', { style: 'currency', currency: conv(1, 'USD')[1], currencyDisplay: 'narrowSymbol' });
-function find() { plainTint(); guesses = []; chosen = null; show('find'); findView('Find a card', 'Type the name, and the number if you have it.'); $('q').focus(); }
+function find() { guesses = []; chosen = null; show('find'); findView('Find a card', 'Type the name, and the number if you have it.'); $('q').focus(); }
 $('open').onclick = startCam;
 $('torch').onclick = async () => { const on = $('torch').getAttribute('aria-pressed') !== 'true'; try { await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] }); $('torch').setAttribute('aria-pressed', on); } catch { $('torch').hidden = true; } };
 document.querySelectorAll('.pick').forEach(b => b.onclick = () => $('file').click());

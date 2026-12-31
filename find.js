@@ -69,7 +69,8 @@ const Find = (() => {
   }
   const way = turn => ['dark', 'bold', 'even'][turn % 3];
   const head = (src, q, turn) => stack(src, q, 1040, [[-.03, way(turn) === 'even' ? .15 : .14, way(turn)]]);
-  const words = (src, q, turn) => stack(src, q, 1040, way(turn) === 'even' ? [[-.03, .15, 'even'], [.5, 1.1, 'even']] : [[-.03, .14, way(turn)], [.5, 1.22, way(turn)]]);
+  // deep looks past the bottom edge, in case it was missed. Turned off when another card is lying there.
+  const words = (src, q, turn, deep) => stack(src, q, 1040, way(turn) === 'even' ? [[-.03, .15, 'even'], [.5, deep ? 1.1 : 1.04, 'even']] : [[-.03, .14, way(turn)], [.5, deep ? 1.22 : 1.04, way(turn)]]);
   // side: 'left' (2017 on), 'right' (before that) or '' for both. low looks further down, in case the bottom edge was missed.
   function foot(src, q, side, low, small) {
     const W = small ? 740 : 900, a = low ? 1 : .885, b = low ? 1.24 : 1.02, out = [];

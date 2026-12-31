@@ -11,4 +11,6 @@ Open it at https://funkedmeup.github.io/card-scanner/
 - If TCGplayer has no price for a card, the app shows Cardmarket's European price.
 - Prices are converted to Canadian dollars with the daily rate from [Frankfurter](https://frankfurter.dev).
 
+**Price check** compares sites and makes a picture to share. TCGplayer and Cardmarket fill in by themselves. eBay, Collectr and PriceCharting prices are typed in after opening the site, and are labelled as entered by hand.
+
 Card reading happens on the phone with Tesseract. Saved cards stay on the phone.

@@ -63,6 +63,14 @@ button:disabled{opacity:.5}
 #rows li>button:first-child{text-align:start;padding:12px 0;line-height:1.35}#rows span{display:block;font-weight:400}
 #rows strong{font-variant-numeric:tabular-nums}#rows .del{color:var(--link);padding:0 0 0 12px;font-size:15px}
 #total{font-size:42px;line-height:1.1;font-weight:800;margin-top:6px}
+#ckMid{font-size:clamp(42px,13vw,60px);line-height:1;font-weight:800;font-variant-numeric:tabular-nums;margin:16px 0 6px}
+#ckRows{margin-top:14px}.src{border-top:1px solid var(--line);padding:12px 0}
+.src>div{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.src b{font-size:17px}.src strong{font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.src nav{display:flex;flex-wrap:wrap;gap:0 18px}.src nav a,.src nav button{color:var(--link);font-weight:600;padding:10px 0;font-size:15px;border-radius:4px}
+#ckForm{background:var(--field);border-radius:14px;padding:16px;margin-top:8px}#ckForm h3{margin:0;font-size:18px}
+.trio{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.trio label{font-weight:600;font-size:15px}.trio label:last-child{grid-column:1/-1}
+.trio input,.trio select{display:block;width:100%;min-height:48px;margin-top:4px;padding:0 12px;border:1px solid var(--soft);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+#ckForm .alt{background:var(--bg)}#ckImg{width:100%;margin-top:14px;border-radius:10px;border:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <main id="cam" hidden>
@@ -83,7 +91,20 @@ button:disabled{opacity:.5}
   <div aria-live="polite"><p id="price"></p><p class="soft" id="basis"></p><p class="soft" id="note"></p></div>
   <div class="wait" id="wait" hidden></div>
   <div class="links" id="links"></div>
-  <div class="acts"><button class="main wide" id="next">Scan next card</button><button class="alt" id="save"></button><button class="alt" id="fix">Wrong card?</button><button class="alt" id="refresh">Refresh price</button><button class="alt" id="cur"></button></div>
+  <div class="acts"><button class="main wide" id="next">Scan next card</button><button class="alt wide" id="compare">Compare prices from other sites</button><button class="alt" id="save"></button><button class="alt" id="fix">Wrong card?</button><button class="alt" id="refresh">Refresh price</button><button class="alt" id="cur"></button></div>
+</section>
+<section class="sheet" id="check" hidden aria-label="Price check">
+  <h2>Price check</h2><p class="soft" id="ckCard"></p>
+  <p id="ckMid"></p><p class="soft" id="ckSum" role="status"></p>
+  <div id="ckRows"></div>
+  <form id="ckForm" hidden>
+    <h3 id="ckFormT"></h3><p class="soft" id="ckTip"></p>
+    <div class="trio"><label>Price<input id="ckPrice" inputmode="decimal" autocomplete="off" placeholder="0.00" required></label><label>Currency<select id="ckCur"><option>CAD</option><option>USD</option></select></label><label><span id="ckDateL">Date</span><input id="ckDate" type="date" required></label></div>
+    <p class="soft" id="ckErr" role="alert"></p>
+    <div class="acts"><button class="main">Add price</button><button type="button" class="alt" id="ckCancel">Cancel</button></div>
+  </form>
+  <img id="ckImg" alt="Price check summary" hidden>
+  <div class="acts"><button class="main wide" id="ckShare">Share price check</button><button class="alt wide" id="ckBack">Back to card</button></div>
 </section>
 <section class="sheet" id="find" hidden aria-label="Find a card">
   <h2 id="findTitle"></h2><p class="soft" id="findMsg"></p>
@@ -94,5 +115,5 @@ button:disabled{opacity:.5}
   <h2>My cards</h2><p id="total"></p><p class="soft" id="count" role="status"></p><ul id="rows"></ul>
   <div class="acts"><button class="alt wide" id="undo" hidden></button><button class="alt" id="all">Refresh prices</button><button class="alt" id="csv">Export list</button><button class="main wide back">Back to scanning</button></div>
 </section>
-<script src="match.js"></script><script src="ocr/tesseract.min.js" defer></script><script src="app.js" defer></script>
+<script src="match.js"></script><script src="ocr/tesseract.min.js" defer></script><script src="app.js" defer></script><script src="check.js" defer></script>
 </body></html>

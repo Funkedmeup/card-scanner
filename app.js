@@ -28,7 +28,7 @@ async function get(u) {
 }
 
 /* ---------- views ---------- */
-const sheets = ['result', 'find', 'list'], open = () => sheets.some(s => !$(s).hidden);
+const sheets = ['result', 'check', 'find', 'list'], open = () => sheets.some(s => !$(s).hidden);
 function show(id) { for (const s of sheets) $(s).hidden = s !== id; if (id) $(id).scrollTop = 0; last = null; still = 0; tries = 0; hint(); }
 function hint(t) { $('hint').textContent = t || (auto ? 'Fill the frame with the card and hold still' : 'Fill the frame, then tap the button'); $('auto').textContent = auto ? 'Auto scan on' : 'Auto scan off'; $('auto').setAttribute('aria-pressed', auto); }
 
@@ -121,10 +121,10 @@ function kindsOf(d) {
   const cm = d.pricing?.cardmarket; if (!out.length && cm) for (const [s, l] of [['', 'Normal'], ['-holo', 'Holo']]) { const v = good(cm['trend' + s]) || good(cm['avg' + s]); if (v) out.push({ label: l, value: v, low: good(cm['low' + s]), mid: null, unit: 'EUR', at: cm.updated, from: 'Cardmarket (Europe)', exact: true }); }
   return out;
 }
-async function priceOf(id) { const d = await get(`${API}/cards/${encodeURIComponent(id)}`); return { kinds: kindsOf(d), image: d.image, rarity: d.rarity }; }
-async function getRates() { if (rates && Date.now() - rates.got < 432e5) return; try { const r = await get('https://api.frankfurter.dev/v1/latest?base=USD&symbols=CAD,EUR'); if (r.rates?.CAD > 0 && r.rates?.EUR > 0) { rates = { cad: r.rates.CAD, eur: r.rates.EUR, day: r.date, got: Date.now() }; mem.set('rates', rates); if (!$('result').hidden) draw(); if (!$('list').hidden) rows(); } } catch {} }
+async function priceOf(id) { const d = await get(`${API}/cards/${encodeURIComponent(id)}`); return { kinds: kindsOf(d), image: d.image, rarity: d.rarity, cm: d.pricing?.cardmarket || null }; }
+async function getRates() { if (rates && Date.now() - rates.got < 432e5) return; try { const r = await get('https://api.frankfurter.dev/v1/latest?base=USD&symbols=CAD,EUR'); if (r.rates?.CAD > 0 && r.rates?.EUR > 0) { rates = { cad: r.rates.CAD, eur: r.rates.EUR, day: r.date, got: Date.now() }; mem.set('rates', rates); if (!$('result').hidden) draw(); if (!$('list').hidden) rows(); if (!$('check').hidden) drawCheck(); } } catch {} }
 function conv(v, unit) { // [amount, currency shown]
-  if (!rates) return [v, unit]; const usd = unit === 'EUR' ? v / rates.eur : v; return cur === 'CAD' ? [usd * rates.cad, 'CAD'] : [usd, 'USD'];
+  if (!rates) return [v, unit]; const usd = unit === 'EUR' ? v / rates.eur : unit === 'CAD' ? v / rates.cad : v; return cur === 'CAD' ? [usd * rates.cad, 'CAD'] : [usd, 'USD'];
 }
 const money = (v, unit) => { const [a, c] = conv(v, unit); return a.toLocaleString('en-CA', { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol' }); };
 
@@ -144,7 +144,7 @@ function draw(msg = '', wait = false) {
   $('price').hidden = !k; $('price').textContent = k ? money(k.value, k.unit) : '';
   $('basis').textContent = k ? [conv(1, k.unit)[1], c.kinds.length === 1 ? k.label : '', k.from + (k.exact ? ' market price' : ' middle listing'), k.low && 'lowest listing ' + money(k.low, k.unit)].filter(Boolean).join(' · ') : '';
   $('note').textContent = [k?.at && 'Price updated ' + when(k.at) + '.', k && !rates && cur === 'CAD' ? 'No exchange rate yet, so this isn’t in CAD.' : '', msg].filter(Boolean).join(' ');
-  $('wait').hidden = !wait; $('refresh').disabled = wait; $('save').disabled = !k; $('save').textContent = saved.some(x => x.id === c.id) ? 'Saved. Remove?' : 'Save to My cards';
+  $('wait').hidden = !wait; $('compare').disabled = wait; $('refresh').disabled = wait; $('save').disabled = !k; $('save').textContent = saved.some(x => x.id === c.id) ? 'Saved. Remove?' : 'Save to My cards';
   $('cur').textContent = cur === 'CAD' ? 'Show in USD' : 'Show in CAD'; $('next').textContent = live ? 'Scan next card' : 'Done';
   const a = (t, u) => { const e = el('a', t); e.href = u; e.target = '_blank'; e.rel = 'noopener'; return e; };
   $('links').replaceChildren(a('eBay sold', 'https://www.ebay.ca/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=' + encodeURIComponent(`${c.name} ${c.num}${c.total && /^\d/.test(c.num) ? '/' + c.total : ''} ${c.set}`)), a('TCGplayer', 'https://www.tcgplayer.com/search/pokemon/product?q=' + encodeURIComponent(c.name + ' ' + c.set)));

@@ -71,7 +71,7 @@ function startAdd(id) {
 }
 $('ckForm').noValidate = true;
 $('ckForm').onsubmit = e => {
-  e.preventDefault(); const t = $('ckPrice').value.replace(/[$\s]/g, ''), v = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? +t.replace(/,/g, '') : +t.replace(/,(\d{1,2})$/, '.$1'), on = $('ckDate').value;
+  e.preventDefault(); const v = amount($('ckPrice').value), on = $('ckDate').value;
   if (!(v > 0 && v < 1e7)) { $('ckErr').textContent = 'Enter the price as a number, such as 12.50.'; return $('ckPrice').focus(); }
   if (!on || on > iso(new Date())) { $('ckErr').textContent = 'Choose today or an earlier date.'; return $('ckDate').focus(); }
   mem.set('ckCur', $('ckCur').value); const keepers = SITES[adding].many ? mine(card) : mine(card).filter(x => x.src !== adding);

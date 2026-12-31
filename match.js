@@ -57,9 +57,11 @@ const Match = (() => {
       }
       for (const p of tries) for (const c of byPair.get(p) || []) if (got.get(c.id)?.sim >= .75) hit(c, 4, 'pair');
     }
+    // If some other name fits the text clearly better, the number was probably misread.
+    const clearest = Math.max(0, ...[...got.values()].filter(x => x.named && x.c.key.length > 3).map(x => x.sim));
     const all = [...got.values()].sort((a, b) => b.pts - a.pts || b.c.year - a.c.year);
     const a = all[0], b = all[1];
-    const sure = !!a && ((a.pair && a.sim >= .6) || (a.named && a.num && a.code)) && (!b || a.pts - b.pts > .3);
+    const sure = !!a && a.sim > clearest - .15 && ((a.pair && a.sim >= .6) || (a.named && a.num && a.code)) && (!b || a.pts - b.pts > .3);
     return { sure, list: all.slice(0, 30).map(x => x.c) };
   }
   function search(q) {

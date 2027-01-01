@@ -10,6 +10,13 @@ const Eye = (() => {
   const px = (f, a) => a.map(p => [p[0] * f.n, p[1] * f.n]);
   const words = l => Object.assign(l.list, { lines: l.lines });
   const brief = m => ({ sure: m.sure, named: m.named, likely: m.likely, slab: m.slab || null, maybe: !!m.maybe, japan: !!m.japan, list: m.list.map(c => c.id) });
+  const tidy = id => { for (const [k, x] of frames) if (k !== id && ((frames.size > 3 && !x.held) || frames.size > 7)) frames.delete(k); };
+  function load(pic, pixels, n) { // into the big canvas; returns the small version
+    if (!big || big.width !== n) { big = sheet(n, n); bx = big.getContext('2d', { willReadFrequently: true }); }
+    if (pixels) bx.putImageData(new ImageData(pixels, n, n), 0, 0); else { bx.drawImage(pic, 0, 0, n, n); pic.close?.(); }
+    sx.drawImage(big, 0, 0, N, N); return sx.getImageData(0, 0, N, N);
+  }
+  function light(s) { let lit = 0, sum = 0, c = 0; for (let y = 60; y < 180; y++) for (let x = 60; x < 180; x += 4) { const i = (y * N + x) * 4, v = Math.max(s.data[i], s.data[i + 1], s.data[i + 2]); sum += v; c++; if (v > lit) lit = v; } return { lit, dark: sum / c < 88 }; }
   const api = {
     /* Loads the card list and the number reader. extra: sets added since the app was built. */
     async start({ extra }) {
@@ -19,13 +26,17 @@ const Eye = (() => {
     },
     more({ row }) { Match.load([row]); Num.load(Match.all()); return true; },
     /* Takes a new frame. Finds the card, and says how much it looks like `ref`, the one seen before. */
+    /* Every card in a frame that one of these windows shows: wins: [[centre x, centre y, size], ...] as parts of the square. */
+    table({ id, pic, pixels, n, wins }) {
+      const s = load(pic, pixels, n), { lit, dark } = light(s), found = [];
+      for (const [x, y, z] of wins) { sx.fillStyle = '#777'; sx.fillRect(0, 0, N, N); sx.drawImage(big, (x - z / 2) * n, (y - z / 2) * n, z * n, z * n, 0, 0, N, N); const r = Find.corners(sx.getImageData(0, 0, N, N).data); if (!r || r.score < 1.45) continue; const back = q => q && q.map(p => [x - z / 2 + p[0] * z, y - z / 2 + p[1] * z]), at = { score: r.score, at: back(r.at), other: back(r.other) }; if (at.at.some(p => p[0] < -.02 || p[1] < -.02 || p[0] > 1.02 || p[1] > 1.02)) continue; found.push({ at }); }
+      const src = { data: pixels || bx.getImageData(0, 0, n, n).data, width: n, height: n }; frames.set(id, { n, src }); for (const d of found) d.face = Find.view(src, d.at.at.map(p => [p[0] * n, p[1] * n])); tidy(id); return { lit, dark, found };
+    },
     see({ id, pic, pixels, n: size, ref, any }) {
-      if (pixels) { if (!big || big.width !== size) { big = sheet(size, size); bx = big.getContext('2d', { willReadFrequently: true }); } bx.putImageData(new ImageData(pixels, size, size), 0, 0); }
-      else { if (!big || big.width !== size) { big = sheet(size, size); bx = big.getContext('2d', { willReadFrequently: true }); } bx.drawImage(pic, 0, 0, size, size); pic.close?.(); }
-      sx.drawImage(big, 0, 0, N, N); const s = sx.getImageData(0, 0, N, N), r = Find.corners(s.data); let lit = 0, sum = 0, c = 0; for (let y = 60; y < 180; y++) for (let x = 60; x < 180; x += 4) { const i = (y * N + x) * 4, v = Math.max(s.data[i], s.data[i + 1], s.data[i + 2]); sum += v; c++; if (v > lit) lit = v; }
-      const out = { lit, dark: sum / c < 88, at: r }; if (!r || (r.score < 1.45 && !any)) return out;
+      const s = load(pic, pixels, size), r = Find.corners(s.data), { lit, dark } = light(s);
+      const out = { lit, dark, at: r }; if (!r || (r.score < 1.45 && !any)) return out;
       out.face = Find.view(s, r.at.map(p => [p[0] * N, p[1] * N])); if (ref) out.v = Find.alike(ref, out.face.shot);
-      frames.set(id, { n: size, src: { data: pixels || bx.getImageData(0, 0, size, size).data, width: size, height: size } }); for (const [k, x] of frames) if (k !== id && ((frames.size > 3 && !x.held) || frames.size > 7)) frames.delete(k); return out;
+      frames.set(id, { n: size, src: { data: pixels || bx.getImageData(0, 0, size, size).data, width: size, height: size } }); tidy(id); return out;
     },
     hold({ id }) { const f = frames.get(id); if (f) f.held = true; },
     kept() { return [frames.size, tracks.size]; },

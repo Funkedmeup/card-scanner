@@ -59,6 +59,8 @@ for (const id of sheets) {
 }
 
 /* ---------- camera ---------- */
+let wide = false; // scanning a whole table of cards at once: table.js
+const wantZoom = z => wide ? Math.max(1, z.min || 1) : Math.min(1.7, z.max); // one card: closer in, to stay in focus. A table: the full width
 async function startCam() {
   if (starting || live) return; starting = true;
   try {
@@ -66,7 +68,7 @@ async function startCam() {
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
     const t = stream.getVideoTracks()[0], can = t.getCapabilities?.() || {}; t.addEventListener('ended', stopCam);
     // Recent iPhones can't focus closer than about 20 cm. Zooming in lets the card fill the square from further back, where it is sharp.
-    if (can.zoom?.max > 1) await t.applyConstraints({ advanced: [{ zoom: Math.min(1.7, can.zoom.max) }] }).catch(() => {});
+    if (can.zoom?.max > 1) await t.applyConstraints({ advanced: [{ zoom: wantZoom(can.zoom) }] }).catch(() => {});
     $('video').srcObject = stream; await $('video').play().catch(() => {});
     $('torch').hidden = !can.torch; $('torch').setAttribute('aria-pressed', 'false'); live = true;
   failed = false; } catch (e) {
@@ -101,11 +103,11 @@ const getCrew = () => crew ??= Promise.all([0, 1].map(() => Tesseract.createWork
 async function readText(i, pic) { const w = (await getCrew())[i], { data } = await w.recognize(pic); return { list: data.words.filter(x => x.confidence > 20).map(x => [x.text, x.confidence]), lines: data.text }; }
 /* Hands a frame to the background reader: the square r of the camera. Returns where the card is, and how much it looks like ref. */
 let frameNo = 0, way = 0, blank = 0, spare = null; // way: how frames are passed on, in case a browser can't do the quickest one
-async function snap(r, ref) {
-  const id = ++frameNo, n = Math.min(1700, r[2]), v = $('video'); let args = { id, n, ref }, move = [];
+async function snap(r, ref, o = {}) { // o: for a whole table, { max, name, wins }
+  const id = ++frameNo, n = Math.min(o.max || 1700, r[2]), v = $('video'); let args = { id, n, ref, wins: o.wins }, move = [];
   if (way === 0 && eye) try { args.pic = await createImageBitmap(v, ...r); move = [args.pic]; } catch { way = 1; }
   if (!args.pic) { spare ??= canvas(n, n); if (spare.width !== n) spare.width = spare.height = n; const x = spare.getContext('2d', { willReadFrequently: way === 2 }); x.drawImage(v, ...r, 0, 0, n, n); if (!eye) args.pic = spare; else if (way === 1) { args.pic = await createImageBitmap(spare); move = [args.pic]; } else { args.pixels = x.getImageData(0, 0, n, n).data; move = [args.pixels.buffer]; } }
-  const out = await call('see', args, move); out.id = id; if (out.lit) blank = 0; else if (eye && way < 2 && ++blank > 3) { way++; blank = 0; spare = null; } return out;
+  const out = await call(o.name || 'see', args, move); out.id = id; if (out.lit) blank = 0; else if (eye && way < 2 && ++blank > 3) { way++; blank = 0; spare = null; } return out;
 }
 const letGo = id => { call('drop', { id }).catch(() => {}); };
 /* A flat picture of the card in a kept frame. */
@@ -164,17 +166,19 @@ async function settle(id, at, kin) {
 }
 const askWhich = kin => { unsettled = 0; asked = kin[0].key; choose(kin, c => { asked = c.key; show(null); add(c, null, null); }); $('findMsg').textContent = 'Same number on each. Look for the Pikachu logo with 25 or 30 on the picture.'; };
 /* Which card with this number is it? Its picture has to look like the one in view, or its name has to be readable. Returns the card, or null when nothing fits. */
+async function byArt(best, face, id, at, stale = () => false) { // going by the picture
+  const cards = Num.cards(best.s);
+  const refs = await Promise.all(cards.map(cleanArt)); if (stale()) return null;
+  const likes = await call('alike', { refs, shot: face.shot });
+  // A promo without a picture of its own is often a reprint: the same card from a regular set will do to recognise it.
+  if (Num.bare(best.s) && !likes.some(v => v > .5)) for (const [i, c] of cards.entries()) { if (refs[i]) continue; const kin = (await Promise.all(Match.twins(c).filter(x => x.year >= c.year - 2).slice(0, 8).map(cleanArt))).filter(Boolean); if (stale()) return null; if (kin.length) { const v = Math.max(...await call('alike', { refs: kin, shot: face.shot })); if (v > (best.sum > 1.6 ? .4 : .5)) return c; } }
+  const fits = cards.map((c, i) => ({ c, v: likes[i] })).filter(x => x.v != null).sort((a, b) => b.v - a.v), f = fits[0], need = best.sum > 1.6 ? .33 : best.sum > .8 ? .4 : .5; if (!f) return null; // the same card scores about .7, a different one about .15
+  const kin = Match.family(f.c), other = fits.find(x => !kin.includes(x.c)), ok = f.v > (cards.some((c, i) => likes[i] == null && !kin.includes(c)) ? .6 : need) && (!other || f.v > other.v + .06); if (!ok) return null;
+  return kin.length > 1 ? settle(id, at, kin) : f.c;
+}
 async function prove(best, view, mine, bar, id, at) {
   const cards = Num.cards(best.s); if (cards.length === 1) priceSoon(cards[0].id).catch(() => {});
-  const byPicture = (async () => {
-    const refs = await Promise.all(cards.map(cleanArt)); if (mine !== epoch) return null;
-    const likes = await call('alike', { refs, shot: view.shot });
-    // A promo without a picture of its own is often a reprint: the same card from a regular set will do to recognise it.
-    if (Num.bare(best.s) && !likes.some(v => v > .5)) for (const [i, c] of cards.entries()) { if (refs[i]) continue; const kin = (await Promise.all(Match.twins(c).filter(x => x.year >= c.year - 2).slice(0, 8).map(cleanArt))).filter(Boolean); if (mine !== epoch) return null; if (kin.length) { const v = Math.max(...await call('alike', { refs: kin, shot: view.shot })); if (v > (best.sum > 1.6 ? .4 : .5)) return c; } }
-    const fits = cards.map((c, i) => ({ c, v: likes[i] })).filter(x => x.v != null).sort((a, b) => b.v - a.v), f = fits[0], need = best.sum > 1.6 ? .33 : best.sum > .8 ? .4 : .5; if (!f) return null; // the same card scores about .7, a different one about .15
-    const kin = Match.family(f.c), other = fits.find(x => !kin.includes(x.c)), ok = f.v > (cards.some((c, i) => likes[i] == null && !kin.includes(c)) ? .6 : need) && (!other || f.v > other.v + .06); if (!ok) return null;
-    return kin.length > 1 ? settle(id, at, kin) : f.c;
-  })().catch(() => null);
+  const byPicture = byArt(best, view, id, at, () => mine !== epoch).catch(() => null);
   const byName = (async () => {
     const pic = await bar; if (!pic) return null; const words = (await readText(0, pic)).lines.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z]{3,}/g) || []; if (mine !== epoch) return null;
     const fits = cards.map(c => ({ c, v: Match.nameIn(c, words) })).filter(x => x.v).sort((a, b) => b.v - a.v); return fits[0] && (!fits[1] || (fits[0].v > fits[1].v && Match.plain(fits[0].c.name) !== Match.plain(fits[1].c.name))) && Match.family(fits[0].c).length < 2 ? fits[0].c : null;
@@ -253,6 +257,7 @@ const same2 = (c, g) => last && !last.away && (last.key === keyOf({ id: c.id, gr
   for (;;) try { // whatever goes wrong with one frame, the next one starts clean
     if (!live || open() || document.hidden) { await wait(200); continue; }
     const r = square(); if (!r) { await wait(150); continue; }
+    if (wide) { await tableTurn(r); continue; }
     const old = last && !last.away ? last : looks || glimpses ? sight : null, was = epoch, f = await snap(r, old?.face?.ref), { id, at, face, v } = f; if (was !== epoch || !live || open()) { letGo(id); continue; } dim = f.dark; trace(at);
     if (!face) { still = null; if (++missing > 1 && last) last.away = true; if (missing > 4) { asked = ''; if (looks || glimpses) unread(); hint(last && tray.length ? NEXT : IDLE); } await wait(60); continue; }
     missing = 0; const spot = at.at.flat(), moved = !still || spot.some((v, i) => Math.abs(v - still[i]) > .06); still = spot;
@@ -262,7 +267,7 @@ const same2 = (c, g) => last && !last.away && (last.key === keyOf({ id: c.id, gr
     if (quick) {
       const best = await glimpse(id, at), mine = epoch; if (!live || open()) continue;
       if (best && (!proof || proof.done || proof.s !== best.s) && !(best.sum < tried.get(best.s) + .5) && !(proof?.card && proof.s === best.s)) {
-        const p = proof = { s: best.s, sum: best.sum, done: false }; (call('hold', { id }).catch(() => {}), prove(best, face, mine, busyRead ? null : call('bar', { id, at: at.at }).catch(() => null), id, at).finally(() => call('loose', { id }).catch(() => {}))).then(x => { p.done = true; if (mine === epoch) { if (!x?.card) tried.set(p.s, p.sum - (unsettled ? .3 : 0)); if (proof === p) p.card = x?.card || null; } }).catch(() => { p.done = true; if (mine === epoch) tried.set(p.s, p.sum); });
+        const p = proof = { s: best.s, sum: best.sum, done: false }; (call('hold', { id }).catch(() => {}), prove(best, face, mine, busyRead ? null : call('bar', { id, at: at.at }).catch(() => null), id, at).finally(() => { call('loose', { id }).catch(() => {}); })).then(x => { p.done = true; if (mine === epoch) { if (!x?.card) tried.set(p.s, p.sum - (unsettled ? .3 : 0)); if (proof === p) p.card = x?.card || null; } }).catch(() => { p.done = true; if (mine === epoch) tried.set(p.s, p.sum); });
         await Promise.race([wait(120), (async () => { while (!p.done && mine === epoch) await wait(15); })()]);
       }
       // Read clearly in two frames, and only one card has that number: no need to wait for the picture. It is checked right after, and the card taken back if it doesn't match.

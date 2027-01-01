@@ -1,5 +1,5 @@
 // Condition pricing and the price graph.
-const HELPER = ''; // address of the shared price helper (see helper/README.md), or '' while there is none
+const HELPER = 'https://card-scanner.joshrrolson.workers.dev'; // address of the shared price helper (see helper/README.md), or '' while there is none
 const canAsk = () => !!(piKey || HELPER), ask1 = path => fetch(...(piKey ? ['https://www.pokeinvest.io/api/' + path, { headers: { 'X-API-Key': piKey } }] : [HELPER + '/' + path])).catch(() => null); // a phone's own key goes first
 /* ---------- condition ---------- */
 // Market prices are for near mint cards. Other conditions are a percentage of that, set by the person using the app.

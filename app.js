@@ -432,6 +432,6 @@ $('shot').onchange = $('file').onchange = e => { const f = e.target.files[0]; e.
 base(); hint(IDLE); startCam(); getRates(); addEventListener('load', () => { drawTray(); catchUp(); }); addEventListener('online', () => catchUp());
 navigator.storage?.persist?.().catch(() => {});
 /* Picks up a new version by itself: looked for whenever the app comes back to the front. Cards, trays and deals are saved, so nothing is lost. */
-const VERSION = 'scanner-25';
+const VERSION = 'scanner-26';
 document.addEventListener('visibilitychange', async () => { if (document.hidden || open()) return; try { const v = (await (await fetch('sw.js', { cache: 'no-store' })).text()).match(/const V = '([^']+)'/)?.[1]; if (v && v !== VERSION && !open() && sessionStorage.getItem('updated') !== v) { sessionStorage.setItem('updated', v); saveTray(); location.reload(); } } catch {} });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

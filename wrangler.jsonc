@@ -1,0 +1,9 @@
+{
+  // Cloudflare runs only the shared price helper from this repository. The app itself is on GitHub Pages.
+  "name": "card-scanner",
+  "main": "helper/src/index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "keep_vars": true,
+  "kv_namespaces": [{ "binding": "CACHE" }]
+}

@@ -14,6 +14,70 @@ async function several(r) {
   const l = []; for (const d of f.found.sort((a, b) => b.at.score - a.at.score)) { Object.assign(d, shape(d.at)); if (d.w < .46 && d.at.score > 1.55 && !l.some(o => Math.abs(o.mid[0] - d.mid[0]) < Math.min(o.w, d.w) * .8 && Math.abs(o.mid[1] - d.mid[1]) < Math.min(o.h, d.h) * .8)) l.push(d); }
   const w = middle(l.map(d => d.w)); if (l.filter(d => Math.abs(d.w / w - 1) < .28).length < 2) return false; setMany(true, true); return true;
 }
+/* Live video is too coarse for the numbers on four or six cards at once. So the live picture only follows the cards, and a real photo, taken without
+   leaving the app, is what gets read. */
+let snapper = null, snapTrack = null, noStill = false, stillAt = 0, stills = 0, stillSize = '', shooting = false;
+const late = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
+async function takeStill() { // a photo as large as the camera gives, or null
+  const t = stream?.getVideoTracks()[0]; if (typeof ImageCapture !== 'function') noStill = true; if (noStill || !t) return null;
+  try {
+    if (snapTrack !== t) { const c = new ImageCapture(t), can = await late(c.getPhotoCapabilities(), 3000).catch(() => null), o = {}; if (can?.imageWidth?.max) o.imageWidth = can.imageWidth.max; if (can?.imageHeight?.max) o.imageHeight = can.imageHeight.max; snapper = { c, o, bad: 0 }; snapTrack = t; } // left to itself, Safari takes the smallest size it has
+    const b = await late(snapper.c.takePhoto(snapper.o).catch(() => snapper.c.takePhoto()), 6000), p = await createImageBitmap(b); stillSize = `${p.width} × ${p.height}`; snapper.bad = 0; return p;
+  } catch (e) { console.warn('photo', e); if (snapper && ++snapper.bad > 1) noStill = true; else if (!snapper) noStill = true; return null; }
+}
+/* The part of a photo that the square on screen shows. Photo and video share their centre and their long side. */
+async function squareOf(p, r) {
+  const v = $('video'), L = Math.max(v.videoWidth, v.videoHeight), k = Math.max(p.width, p.height) / L, turned = (p.width > p.height) !== (v.videoWidth > v.videoHeight); if (turned) return null;
+  const side = Math.min(r[2] * k * 1.04, p.width, p.height), x = Math.max(0, Math.min(p.width - side, p.width / 2 + (r[0] + r[2] / 2 - v.videoWidth / 2) * k - side / 2)), y = Math.max(0, Math.min(p.height - side, p.height / 2 + (r[1] + r[2] / 2 - v.videoHeight / 2) * k - side / 2));
+  return cut(p, x, y, side);
+}
+async function cut(p, x, y, side) { const n = Math.min(2800, Math.round(side)), c = canvas(n, n), g = c.getContext('2d'); g.fillStyle = '#777'; g.fillRect(0, 0, n, n); g.imageSmoothingQuality = 'high'; g.drawImage(p, x, y, side, side, 0, 0, n, n); return c; }
+/* Finds the cards in a sharp picture. Returns {id, list}: the frame it is kept in, and one clear outline per card. */
+const CLOSE = Array.from({ length: 49 }, (_, i) => [.14 + (i % 7) * .12, .14 + (i / 7 | 0) * .12, .42]); // for cards that are small in a photo
+async function findAll(c, extra = [], windows = WINS) { // extra: where cards are already known to be
+  const id = ++frameNo, n = c.width, args = { id, n, wins: [...extra, ...windows] }; let move = []; if (!eye) args.pic = c; else { args.pixels = c.getContext('2d').getImageData(0, 0, n, n).data; move = [args.pixels.buffer]; c.width = 0; }
+  const f = await call('table', args, move), list = oneEach(f.found); call('hold', { id }).catch(() => {}); return { id, list };
+}
+function oneEach(found) { // the same card shows up in several windows, and a neighbour's edge can make a false one
+  const l = []; for (const d of found.sort((a, b) => b.at.score - a.at.score)) { if (!d.mid) Object.assign(d, shape(d.at)); if (!l.some(o => Math.abs(o.mid[0] - d.mid[0]) < Math.min(o.w, d.w) * .7 && Math.abs(o.mid[1] - d.mid[1]) < Math.min(o.h, d.h) * .7)) l.push(d); }
+  const w = middle(l.slice(0, 6).map(d => d.w)); return l.filter(d => Math.abs(d.w / w - 1) < .3);
+}
+async function readStill(r) {
+  shooting = true; stillAt = performance.now(); stills++; hint('Hold still…'); let id = 0;
+  try {
+    const p = await takeStill(); if (!p || !wide || open()) return p?.close?.(); const c = await squareOf(p, r); p.close?.(); if (!c) { noStill = true; return; } hint('Reading…');
+    const s = await findAll(c, onTable.slice(0, 8).map(t => [...t.mid, Math.min(1, t.h * 1.9)])); id = s.id; const left = new Set(s.list), jobs = [];
+    for (const t of onTable.filter(t => !t.card)) { const d = [...left].filter(d => apart(d.mid, t.mid) < t.w * .6).sort((a, b) => apart(a.mid, t.mid) - apart(b.mid, t.mid))[0]; if (!d) continue; left.delete(d); jobs.push([t, d]); }
+    await Promise.all(jobs.map(([t, d]) => readSharp(t, id, d.at, d.face))); stillAt = performance.now(); shooting = false; drawTags(); // numbers first, for all of them
+    if (stills > 1) for (const [t, d] of jobs) if (!t.card && !t.ask && wide) await readWords(t, id, d.at); // the slow way, for what is left after two photos
+  } catch (e) { console.error('still', e); } finally { shooting = false; if (id) letGo(id); drawTags(); }
+}
+/* One card in a sharp picture. Every number that might be printed there is a hint, however faint; the pictures of the cards with those numbers decide.
+   The right card's picture scores about .8 and others under .5. t: the card being followed. */
+async function readSharp(t, id, at, face) {
+  const seen = t.sharp ??= new Map(), likes = new Map(), faces = [face]; // what earlier photos showed still counts
+  // In a top loader the outline is often the loader's, so look at where the card would be inside it as well.
+  for (const q of [at.at, Find.part(at.at, .085, .065, .915, .935), at.other]) {
+    if (!q || t.card) continue; if (q !== at.at) { const f = await call('face', { id, at: q }).catch(() => null); if (f) faces.push(f); }
+    for (const [, got] of await call('glimpse', { id, all: true, tries: [0, 1, 2, 3, 4].map(i => [i, q, VIEWS[i]]) })) for (const [s, p] of got) seen.set(s, (seen.get(s) || 0) + p);
+    const nums = [...seen].filter(x => x[1] > .02).sort((a, b) => b[1] - a[1]).slice(0, 9), list = [...new Set(nums.flatMap(([s]) => Num.cards(s)))].slice(0, 28); if (!list.length) continue;
+    const refs = await Promise.all(list.map(c => cleanArt(c).catch(() => null))), sum = c => Math.max(...nums.filter(([s]) => Num.cards(s).includes(c)).map(x => x[1]));
+    for (const f of faces.splice(0)) (await call('alike', { refs, shot: f.shot })).forEach((v, i) => { if (v != null) likes.set(list[i], Math.max(likes.get(list[i]) ?? -1, v)); });
+    const [a, ...rest] = [...likes].sort((x, y) => y[1] - x[1]); if (!a) continue; const kin = Match.family(a[0]), b = rest.find(x => !kin.includes(x[0])); if (a[1] < (sum(a[0]) > .5 ? .5 : .64) || (b && a[1] < b[1] + .1)) continue;
+    const c = kin.length > 1 ? await settle(id, { at: q, other: at.other }, kin) : a[0]; if (c) return priced(t, c, id, { at: q }); t.ask = kin; return;
+  }
+}
+/* The words on the card, and then the pictures of every card with that name. */
+async function readWords(t, id, at) {
+  const key = 'sharp' + (t.no ?? id) + Math.random(), same = new Map(), lead = Num.lead([...(t.sharp || [])]); let named = null;
+  for (let i = 0; i < 2 && !t.card; i++) { const m = await look(id, at, key, i, lead ? spell(lead) : '').catch(() => null); if (!m) break; if (m.named) named = m; if (m.named && !m.sure) await compareArt(m, same, key, true).catch(() => {}); if (m.sure) { const kin = Match.family(m.list[0]), c = kin.length > 1 ? await settle(id, at, kin) : m.list[0]; if (c) return priced(t, c, id, at); t.ask = kin; break; } }
+  call('forget', { key }).catch(() => {}); if (!t.card && !t.ask && named) t.ask = named.list.filter(c => c.key === named.list[0].key).slice(0, 30);
+}
+/* A photo from the phone with several cards in it. Returns how many were priced, or 0 when it shows just one card. */
+async function readGroup(img, close) { // close: look for smaller cards, once it is clear there isn't one big one
+  const W = img.naturalWidth, H = img.naturalHeight, side = Math.max(W, H), whole = () => cut(img, (W - side) / 2, (H - side) / 2, side), copies = new Map(); const s = await findAll(await whole(), [], close ? CLOSE : WINS); let done = 0;
+  try { if (s.list.filter(d => d.at.score > 1.55 && d.w < .46).length < 2) return 0; findView(`Reading ${s.list.length} cards…`, ''); await Promise.all(s.list.slice(0, 12).map(async d => { const t = { seen: new Map() }; await readSharp(t, s.id, d.at, d.face); if (!t.card) await readWords(t, s.id, d.at); if (t.card) { done++; copies.set(t.entry, (copies.get(t.entry) || 0) + 1); } })); for (const [e, n] of copies) if (n > (e.qty || 1)) { e.qty = n; keep(e); } return done > 1 ? done : 0; } finally { letGo(s.id); }
+}
 async function tableTurn(r) {
   const size = middle(onTable.filter(c => c.card).map(c => c.w)), look4 = new Set(onTable.filter(c => !c.card || c.miss).slice(0, 4)); // cards still to be read come first; the known ones take turns, and move along with the rest
   for (const c of onTable.filter(c => c.card && !c.miss).sort((a, b) => a.checked - b.checked).slice(0, 3)) look4.add(c);
@@ -32,35 +96,38 @@ async function tableTurn(r) {
   const go = [middle(shifts.map(s => s[0])), middle(shifts.map(s => s[1]))]; for (const c of onTable) if (c.fresh !== id && !c.miss) { const f = p => [p[0] + go[0], p[1] + go[1]]; c.mid = f(c.mid); c.at = { ...c.at, at: c.at.at.map(f), other: c.at.other?.map(f) }; }
   for (const d of free) {
     let back = null; for (const c of [...onTable.filter(c => c.miss && c.card), ...lost].slice(0, 12)) if ((await call('alike', { refs: [c.face.ref], shot: d.face.shot }))[0] > .62) { back = c; break; } // one seen before, somewhere else
-    if (back) { Object.assign(back, { fresh: id, checked: id, at: d.at, mid: d.mid, w: d.w, h: d.h, miss: 0 }); lost = lost.filter(c => c !== back); if (!onTable.includes(back)) onTable.push(back); } else onTable.push({ no: ++tableNo, fresh: id, checked: id, at: d.at, mid: d.mid, w: d.w, h: d.h, face: d.face, miss: 0, hits: 1, seen: new Map(), tried: new Map(), reads: 0, checks: 0, card: null });
+    if (back) { Object.assign(back, { fresh: id, checked: id, at: d.at, mid: d.mid, w: d.w, h: d.h, miss: 0 }); lost = lost.filter(c => c !== back); if (!onTable.includes(back)) onTable.push(back); } else stills = Math.min(stills, 1); onTable.push({ no: ++tableNo, fresh: id, checked: id, at: d.at, mid: d.mid, w: d.w, h: d.h, face: d.face, miss: 0, hits: 1, seen: new Map(), tried: new Map(), reads: 0, checks: 0, card: null });
   }
   if (!wide) return letGo(id);
   for (const c of onTable) if (c.miss > (c.card ? 5 : 2) && c.card) lost.push(c); onTable = onTable.filter(c => c.miss <= (c.card ? 5 : 2)); lost = lost.slice(-20); drawTags();
   // One card followed twice is one card. Two copies count as two only when both are seen, well apart, several times over.
   onTable = onTable.filter(c => !onTable.some(o => o !== c && apart(o.mid, c.mid) < Math.max(o.w, c.w) * .7 && (!!o.card > !!c.card || (!!o.card === !!c.card && (o.miss < c.miss || (o.miss === c.miss && o.no < c.no))))));
   for (const e of new Set(onTable.map(c => c.entry).filter(Boolean))) { const l = onTable.filter(c => c.entry === e && c.miss < 2 && c.hits > 1); if (l.length < 2 || l.length <= (e.qty || 1) || e.grade || !tray.includes(e)) { pairs.delete(e); continue; } const p = (pairs.get(e) || 0) + 1; pairs.set(e, p); if (p > 4) { e.qty = l.length; pairs.delete(e); keep(e); } }
-  const here = onTable.filter(c => !c.miss && c.fresh === id), next = here.filter(c => !c.card).sort((a, b) => a.reads - b.reads);
+  const here = onTable.filter(c => !c.miss && c.fresh === id), fine = c => c.w * r[2] > 430, todo = onTable.filter(c => !c.card && !c.ask && c.hits > 1), steady = apart(go, [0, 0]) < .03;
+  if (todo.length && steady && !shooting && !noStill && !document.hidden && performance.now() - stillAt > Math.min(12000, 700 * 2 ** stills) && (todo.some(c => !fine(c)) || todo.every(c => c.reads > 2))) readStill(r);
+  const next = here.filter(c => !c.card && !shooting && (noStill || fine(c))).sort((a, b) => a.reads - b.reads);
   await Promise.all(next.slice(0, 3).map(c => readTableCard(c, id).catch(e => console.error('table', e)))); if (!wide || open()) return slowBusy === id ? null : letGo(id);
   const check = here.find(c => c.card && c.entry?.kinds && c.checks < 6 && !c.checking); if (check && next.length < 2) await tableExtras(check, id).catch(() => {});
   // It came here by itself, and the cards are gone or only one is left: back to one at a time.
   if (!chosenWide) { alone = onTable.length < 2 ? alone + 1 : 0; if (alone > (onTable.length ? 9 : 4)) { letGo(id); return setMany(false); } }
-  const done = onTable.filter(c => c.card).length, all = Math.max(done, onTable.filter(c => c.hits > 1).length); hint(!all ? (dim ? 'It’s dark. Tap the bolt for light' : 'Lay the cards side by side') : done < all ? `${done} of ${all} priced` : `${cards(done)} priced`);
+  const done = onTable.filter(c => c.card).length, all = Math.max(done, onTable.filter(c => c.hits > 1).length); if (!shooting) hint(!all ? (dim ? 'It’s dark. Tap the bolt for light' : 'Lay the cards side by side') : done < all ? `${done} of ${all} priced` : `${cards(done)} priced`);
+  const stuck = noStill && todo.filter(c => c.reads > 5 || !fine(c)).length > 0 && onTable.length > 1; if (stuck !== !$('match').hidden) { $('match').hidden = !stuck; if (stuck) $('match').textContent = 'Take one sharp photo of them'; }
   drawTags(); if (slowBusy !== id) letGo(id); await wait(next.length ? 10 : 140);
 }
 async function readTableCard(c, id) {
   const k = c.reads++, order = c.order ??= [0, 1, 2, 3, 4], tries = (k % 2 ? [order[0], ...order.slice(3)] : order.slice(0, 3)).map(v => [v, k % 4 > 1 && c.at.other ? c.at.other : c.at.at, VIEWS[v]]);
   for (const [v, got] of await call('glimpse', { id, tries })) { for (const [s, p] of got) { const e = c.seen.get(s) || { sum: 0 }; e.sum += p; c.seen.set(s, e); } if (got.length && got[0][1] > (Num.bare(got[0][0]) ? .8 : .5)) c.order = [v, ...c.order.filter(x => x !== v)]; }
   const s = Num.lead([...c.seen].map(([s, e]) => [s, e.sum]), c.tried), sum = c.seen.get(s)?.sum;
-  if (s && !(sum < c.tried.get(s) + .5)) { const was = unsettled, card = await byArt({ s, sum }, c.face, id, c.at); if (card) return onTable.includes(c) && priced(c, card, id); const split = unsettled > was; c.tried.set(s, sum - (split ? .5 : 0)); if (split && ++c.split > 3) c.ask = Match.family(Num.cards(s)[0]); c.split ??= 1; }
+  if (s && !(sum < c.tried.get(s) + .5)) { const was = unsettled, card = await byArt({ s, sum: Math.min(sum, .7) }, c.face, id, c.at); if (card) return onTable.includes(c) && priced(c, card, id); const split = unsettled > was; c.tried.set(s, sum - (split ? .5 : 0)); if (split && ++c.split > 3) c.ask = Match.family(Num.cards(s)[0]); c.split ??= 1; }
   // Can't make out the number: let the slow reader look at the whole card, one card at a time.
   if (c.reads > 4 && !slowBusy && c.reads % 3 === 2) { slowBusy = id; call('hold', { id }).catch(() => {}); look(id, c.at, 'table' + c.no, c.slow = (c.slow ?? -1) + 1, s && sum > .6 ? spell(s) : '').then(async m => { if (!m.sure || c.card || !onTable.includes(c)) return; const kin = Match.family(m.list[0]), card = kin.length > 1 ? await settle(id, c.at, kin) : m.list[0]; if (card && !c.card && wide) priced(c, card, id); }).catch(() => {}).finally(() => { slowBusy = 0; letGo(id); }); }
 }
 /* A card on the table is known: into the tray with it. */
-function priced(c, card, id) {
-  c.card = card; c.ask = null; const had = tray.find(x => keyOf(x) === keyOf({ id: card.id })); navigator.vibrate?.(25);
+function priced(c, card, id, where) {
+  if (c.card) return; c.card = card; c.ask = null; const had = tray.find(x => keyOf(x) === keyOf({ id: card.id })); navigator.vibrate?.(25);
   if (had) { c.entry = had; if (!had.kinds && !had.busy) fill(had); }
   else { c.entry = { id: card.id, name: card.name, set: card.set, num: card.num, total: card.total, kind: 0, uid: uid(), qty: 1 }; adopt(c.entry); tray.unshift(c.entry); saveTray(); drawTray(true); fill(c.entry); }
-  if (id) photo(id, c.at.at, 720, 1006).then(p => { if (p) keepShot(card.id, p); }).catch(() => {}); drawTags();
+  if (id) photo(id, (where || c.at).at, 720, 1006).then(p => { if (p) keepShot(card.id, p); }).catch(() => {}); drawTags();
 }
 /* Is it in a graded slab, or a stamped copy? Looked at once the price is in. */
 async function tableExtras(c, id) {
@@ -83,6 +150,6 @@ function drawTags() {
   for (const [no, t] of tags) if (!live.has(no)) { t.remove(); tags.delete(no); }
 }
 function setMany(on, auto) {
-  wide = on; chosenWide = on && !auto; alone = 0; probed = performance.now(); onTable = []; lost = []; sweep = 0; last = null; unread(); trace(null); $('many').setAttribute('aria-pressed', on); $('cam').classList.toggle('many', on); drawTags(); hint(on ? auto ? 'Several cards. Reading…' : 'Lay the cards side by side' : IDLE);
+  stills = 0; stillAt = 0; $('match').hidden = true; wide = on; chosenWide = on && !auto; alone = 0; probed = performance.now(); onTable = []; lost = []; sweep = 0; last = null; unread(); trace(null); $('many').setAttribute('aria-pressed', on); $('cam').classList.toggle('many', on); drawTags(); hint(on ? auto ? 'Several cards. Reading…' : 'Lay the cards side by side' : IDLE);
 }
 $('many').onclick = () => setMany(!wide);

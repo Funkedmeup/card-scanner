@@ -43,13 +43,14 @@ const Eye = (() => {
     loose({ id }) { const f = frames.get(id); if (f) f.held = false; },
     drop({ id }) { frames.delete(id); },
     /* Looks for the corner number in a few places: [[place, quad, [left, top, size]], ...]. Stops at the first clear one. */
-    glimpse({ id, tries }) {
+    glimpse({ id, tries, all }) {
       const f = frames.get(id), out = []; if (!f) return out;
-      for (const [v, quad, [u, t, size]] of tries) { Find.flatten(f.src, Find.part(px(f, quad), u, t, u + CW / size, t + CH / size / 1.397), CW, CH, cornerPx); for (let i = 0; i < grey.length; i++) grey[i] = cornerPx[i * 4] * .3 + cornerPx[i * 4 + 1] * .59 + cornerPx[i * 4 + 2] * .11; const got = Num.read(grey, CH, CW); out.push([v, got]); if (got[0]?.[1] > .5 && !Num.bare(got[0][0])) break; } return out;
+      for (const [v, quad, [u, t, size]] of tries) { Find.flatten(f.src, Find.part(px(f, quad), u, t, u + CW / size, t + CH / size / 1.397), CW, CH, cornerPx); for (let i = 0; i < grey.length; i++) grey[i] = cornerPx[i * 4] * .3 + cornerPx[i * 4 + 1] * .59 + cornerPx[i * 4 + 2] * .11; const got = Num.read(grey, CH, CW); out.push([v, got]); if (!all && got[0]?.[1] > .5 && !Num.bare(got[0][0])) break; } return out;
     },
     alike({ refs, shot }) { return refs.map(r => r ? Find.alike(r, shot) : null); },
     bar({ id, at }) { const f = frames.get(id); return f ? plain(Find.head(f.src, px(f, at), 0)) : null; },
     strip({ id, at, first }) { const f = frames.get(id); if (!f) return null; const q = px(f, at), rough = Find.busy(f.src, q) > .045; return !rough && !first ? { rough } : { rough, pic: plain(Grade.strip(f.src, q, rough && first)) }; },
+    face({ id, at }) { const f = frames.get(id); return f ? Find.view(f.src, px(f, at)) : null; },
     stamp({ id, at, ref, small }) { const f = frames.get(id); return f ? Find.stamp(ref, small, f.src, px(f, at)) : null; },
     tell({ id, at, refs }) { const f = frames.get(id); return f ? Find.tell(refs, f.src, px(f, at)) : null; },
     photo({ id, at, w, h }) { const f = frames.get(id); if (!f) return null; return Find.flatten(f.src, Find.part(px(f, at), -.02, -.02, 1.02, 1.02), w, h, new Uint8ClampedArray(w * h * 4)); },

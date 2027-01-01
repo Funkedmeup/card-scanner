@@ -23,7 +23,7 @@
   <div><h1>What’s this card worth?</h1><p id="startMsg">Opening your camera…</p></div>
   <div class="go"><button class="big" id="open">Open camera</button><div class="nav"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button><button class="toShows"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v9.500H4zM4 10l1.600-5.500h12.800L20 10M9 19.500v-5h6v5"/></svg>Shows</button></div></div>
 </main>
-<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="file" accept="image/*" hidden><input type="file" id="shot" accept="image/*" capture="environment" hidden>
 <div id="veil" hidden></div>
 <section class="sheet" id="result" hidden aria-label="Card price">
   <header class="hero"><div class="foil"><img id="art" alt=""></div><div><h2 id="name"></h2><p id="slab" hidden></p><p id="meta"></p><div aria-live="polite"><p id="price"></p></div><p id="raw" hidden></p><button id="cur"><span></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3.500 7.500 7 11M3.500 7.500H17M17 13l3.500 3.500L17 20M20.500 16.500H7"/></svg></button></div></header>
@@ -101,7 +101,7 @@
   <h2>Shows</h2><p class="huge" id="shTotal"></p><p class="soft" id="shSub"></p>
   <ul id="shRows" class="list"></ul>
   <div id="shAsk" class="panel ask" hidden><p id="shAskT"></p><div class="acts"><button class="main" id="shYes">Restore it</button><button class="alt" id="shNo">Keep what’s here</button></div></div>
-  <p class="soft gap" id="shBack" role="status"></p><div class="links"><button id="shSave">Save a backup</button><button id="shLoad">Restore a backup</button></div>
+  <p class="soft gap" id="shBack" role="status"></p><div class="links"><button id="shSave">Save a backup</button><button id="shLoad">Restore a backup</button></div><p class="soft gap" id="shCam"></p>
   <div class="dock"><button class="main wide" id="shNew">Build a show</button></div>
 </section>
 <input type="file" id="shFile" accept=".json,application/json" hidden>

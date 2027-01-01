@@ -282,7 +282,7 @@ const same2 = (c, g) => last && !last.away && (last.key === keyOf({ id: c.id, gr
     await wait(quick ? 16 : 60);
   } catch (e) { console.error('scan', e); unread(); await wait(300); }
 })();
-$('match').onclick = () => { const m = latest, g = slab && { by: slab.by, score: slab.sure ? slab.score : '', cert: slab.cert }; if (m?.likely) { m.photo().then(p => { if (p) for (const c of m.list.slice(0, 12)) keepShot(c.id, p); }); choose(m.list.filter(c => c.key === m.list[0].key), c => { asked = c.key; show(null); add(c, g, null); }); } else find(); };
+$('match').onclick = () => { if (wide) return $('shot').click(); const m = latest, g = slab && { by: slab.by, score: slab.sure ? slab.score : '', cert: slab.cert }; if (m?.likely) { m.photo().then(p => { if (p) for (const c of m.list.slice(0, 12)) keepShot(c.id, p); }); choose(m.list.filter(c => c.key === m.list[0].key), c => { asked = c.key; show(null); add(c, g, null); }); } else find(); };
 // The outline follows the card while it is being read.
 let goal = null, now = null;
 let maybe = null; // a jump has to show up twice before the outline follows it
@@ -291,9 +291,10 @@ function glide() { if (!now || !goal) return; let far = 0; now = now.map((v, i) 
 
 /* A photo from the library goes through the same steps. */
 async function readPhoto(img) {
+  const group = async close => { const n = await readGroup(img, close).catch(() => 0); if ($('find').hidden) return true; if (n) { show(null); toast(null, `${cards(n)} priced`, 'OK', () => {}); } return n; };
   chosen = null; show('find'); findView('Reading your photo…', ''); const key = 'photo' + ++frameNo; let m = null, W = img.naturalWidth, H = img.naturalHeight, tries = 0;
   try {
-    await ready;
+    await ready; if (await group()) return;
     for (const part of [1, .62]) {
       const side = Math.max(W, H) * part, n = Math.min(2400, Math.round(side)), c = canvas(n, n), x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#777'; x.fillRect(0, 0, n, n); const k = n / side; x.drawImage(img, (n - W * k) / 2, (n - H * k) / 2, W * k, H * k);
       const id = ++frameNo, f = await call('see', eye ? { id, n, any: true, pixels: x.getImageData(0, 0, n, n).data } : { id, n, any: true, pic: c }), at = f.at; if (!f.face) continue; await call('hold', { id });
@@ -306,6 +307,7 @@ async function readPhoto(img) {
   const kin = m?.named ? Match.family(m.list[0]) : []; if (kin.length > 1) { const c = await settle(m.id, m.at, kin); if (c) { m.list = [c, ...m.list.filter(x => x !== c)]; m.sure = true; } else { m.sure = false; m.list = [...kin, ...m.list.filter(x => !kin.includes(x))]; } }
   if (m?.sure) { guesses = m.list; m.photo().then(p => { if (p) keepShot(m.list[0].id, p); m.free(); }); return pick(m.list[0], g); }
   if (m?.named) { m.photo().then(p => { if (p) for (const c of m.list) keepShot(c.id, p); m.free(); }); return choose(m.list.filter(c => c.key === m.list[0].key), c => pick(c, g)); }
+  if (await group(true)) return;
   findView('Couldn’t read that card', 'Try a photo with the whole card showing and less glare, or search for it.');
 }
 
@@ -425,10 +427,10 @@ document.querySelectorAll('.pick').forEach(b => b.onclick = () => $('file').clic
 document.querySelectorAll('.toFind').forEach(b => b.onclick = find);
 document.querySelectorAll('.toList').forEach(b => b.onclick = () => { getRates(); calm(); rows(); show('list'); });
 document.querySelectorAll('.back').forEach(b => b.onclick = () => show(null));
-$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const u = URL.createObjectURL(f), i = new Image(); i.onload = () => readPhoto(i).finally(() => URL.revokeObjectURL(u)); i.onerror = () => { URL.revokeObjectURL(u); show('find'); findView('Couldn’t open that photo', 'Try another photo, or search for the card.'); }; i.src = u; };
+$('shot').onchange = $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const u = URL.createObjectURL(f), i = new Image(); i.onload = () => readPhoto(i).finally(() => URL.revokeObjectURL(u)); i.onerror = () => { URL.revokeObjectURL(u); show('find'); findView('Couldn’t open that photo', 'Try another photo, or search for the card.'); }; i.src = u; };
 base(); hint(IDLE); startCam(); getRates(); addEventListener('load', () => { drawTray(); catchUp(); }); addEventListener('online', () => catchUp());
 navigator.storage?.persist?.().catch(() => {});
 /* Picks up a new version by itself: looked for whenever the app comes back to the front. Cards, trays and deals are saved, so nothing is lost. */
-const VERSION = 'scanner-22';
+const VERSION = 'scanner-23';
 document.addEventListener('visibilitychange', async () => { if (document.hidden || open()) return; try { const v = (await (await fetch('sw.js', { cache: 'no-store' })).text()).match(/const V = '([^']+)'/)?.[1]; if (v && v !== VERSION && !open() && sessionStorage.getItem('updated') !== v) { sessionStorage.setItem('updated', v); saveTray(); location.reload(); } } catch {} });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

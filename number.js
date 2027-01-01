@@ -61,6 +61,6 @@ const Num = (() => {
     }
     return [...best].sort((a, b) => b[1] - a[1]).slice(0, 6);
   }
-  return { start, load, read, run, cards: s => cardsOf.get(s) || [], CH, K };
+  return { start, load, read, run, ready: () => !!ex, cards: s => cardsOf.get(s) || [], CH, K };
 })();
 if (typeof module !== 'undefined') module.exports = Num;

@@ -5,6 +5,7 @@
 // text.json:  v = every word used on cards, df = how many cards use it, g = text group of each card (in cards.json order),
 //             t = per text group [hp, small print, artist, attacks and abilities, name], each a list of gaps between word numbers
 const Match = (() => {
+  let ids = new Map();
   const WEIGHT = [1, 1.3, 2, 2.6]; // small print, artist, attacks and abilities, name
   let cards = [], vocab = new Map(), idf = [], byLen = [], post = [], total = [], hps = [], groupCards = [], seen = new Map(), byKey = new Map();
   const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']s?\b/g, ' ');
@@ -12,11 +13,11 @@ const Match = (() => {
   const words = s => (fold(s).match(/[a-z]+/g) || []).filter(w => w.length > 1);
   const n0 = s => String(s).toUpperCase().replace(/^([A-Z]*)0+(?=\d)/, '$1');
 
-  function load(sets, text) {
+  function load(sets, text, light) { // light: names and numbers only, for the page itself; the background reader holds the rest
     const from = cards.length;
     for (const [sid, set, tot, year, code, list, series] of sets) for (const [num, name] of list) cards.push({ id: sid + '-' + num, sid, set, total: tot, year, code, num, name, series, key: plain(name) });
     for (let i = from; i < cards.length; i++) { const c = cards[i]; byKey.has(c.key) ? byKey.get(c.key).push(c) : byKey.set(c.key, [c]); }
-    if (!text) { for (let i = from; i < cards.length; i++) { const g = total.length; total.push(0); hps.push(0); groupCards.push([cards[i]]); cards[i].g = g; for (const w of new Set(words(cards[i].name))) link(w, g, 3); } return; } // sets newer than the text file: name only
+    if (light) return; if (!text) { for (let i = from; i < cards.length; i++) { const g = total.length; total.push(0); hps.push(0); groupCards.push([cards[i]]); cards[i].g = g; for (const w of new Set(words(cards[i].name))) link(w, g, 3); } return; } // sets newer than the text file: name only
     text.v.split(' ').forEach((w, i) => { vocab.set(w, i); idf[i] = Math.log(text.g.length / text.df[i]); post[i] = []; (byLen[w.length] ??= []).push(w); });
     text.t.forEach(([hp, ...parts], g) => { hps[g] = hp; total[g] = 0; groupCards[g] = []; parts.forEach((d, k) => { let p = 0; for (const x of d) { p += x; post[p].push(g * 4 + k); total[g] += idf[p] * WEIGHT[k]; } }); });
     text.g.forEach((g, i) => { cards[i].g = g; groupCards[g].push(cards[i]); });
@@ -126,6 +127,6 @@ const Match = (() => {
       .sort((a, b) => (b.key.startsWith(name) - a.key.startsWith(name)) || a.key.length - b.key.length || b.year - a.year).slice(0, 60);
   }
   const twins = c => cards.filter(x => x.key === c.key && x !== c).sort((a, b) => (b.g === c.g) - (a.g === c.g) || (b.sid === c.sid) - (a.sid === c.sid) || b.year - a.year);
-  return { load, tracker, search, twins, get: id => cards.find(c => c.id === id), NONE, plain, nameIn, all: () => cards, near: c => [c, ...twins(c)].slice(0, 30), sets: () => new Set(cards.map(c => c.sid)) };
+  return { load, tracker, search, twins, get: id => { if (ids.size !== cards.length) ids = new Map(cards.map(c => [c.id, c])); return ids.get(id); }, NONE, plain, nameIn, all: () => cards, near: c => [c, ...twins(c)].slice(0, 30), sets: () => new Set(cards.map(c => c.sid)) };
 })();
 if (typeof module !== 'undefined') module.exports = Match;

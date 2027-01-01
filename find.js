@@ -90,18 +90,37 @@ const Find = (() => {
   function level(v) { for (let c = 0; c < 3; c++) { let m = 0, s = 0; const n = v.length / 3; for (let i = c; i < v.length; i += 3) m += v[i]; m /= n; for (let i = c; i < v.length; i += 3) { v[i] -= m; s += v[i] * v[i]; } s = Math.sqrt(s) || 1; for (let i = c; i < v.length; i += 3) v[i] /= s; } return v; }
   // Only the inside of the card counts: borders are alike on every card.
   const grid = []; for (let y = 3; y < RH - 3; y++) for (let x = 2; x < RW - 2; x++) grid.push([(x + .5) / RW, (y + .5) / RH]);
-  function alike(ref, shot) {
-    const a = new Float32Array(grid.length * 3), b = new Float32Array(grid.length * 3); grid.forEach(([u, v], i) => { const k = (Math.floor(v * RH) * RW + Math.floor(u * RW)) * 4; for (let c = 0; c < 3; c++) a[i * 3 + c] = ref[k + c]; }); level(a); let best = -1;
-    for (const sx of [.92, 1, 1.08]) for (const sy of [.88, .95, 1, 1.06]) for (let dx = -.06; dx < .07; dx += .03) for (let dy = -.08; dy < .09; dy += .04) {
-      grid.forEach(([u, v], i) => { const X = Math.max(0, Math.min(SW - 1, Math.floor((((u - .5) * sx + .5 + dx) + .12) / 1.24 * SW))), Y = Math.max(0, Math.min(SH - 1, Math.floor((((v - .5) * sy + .5 + dy) + .12) / 1.24 * SH))), k = (Y * SW + X) * 4; for (let c = 0; c < 3; c++) b[i * 3 + c] = shot[k + c]; });
-      level(b); let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; if (s / 3 > best) best = s / 3;
-    }
-    return best;
+  function fit(ref, shot) { // {v: how alike, t: [width, height, right, down, lean, tilt] that lines the scan up best}
+    const a = new Float32Array(grid.length * 3), b = new Float32Array(grid.length * 3); grid.forEach(([u, v], i) => { const k = (Math.floor(v * RH) * RW + Math.floor(u * RW)) * 4; for (let c = 0; c < 3; c++) a[i * 3 + c] = ref[k + c]; }); level(a); let best = -1, t = null;
+    const at = m => {
+      const [sx, sy, dx, dy, kx, ky] = m; for (let i = 0, o = 0; i < grid.length; i++) { const u = grid[i][0] - .5, v = grid[i][1] - .5, X = Math.max(0, Math.min(SW - 1, Math.floor((u * sx + v * kx + .62 + dx) / 1.24 * SW))), Y = Math.max(0, Math.min(SH - 1, Math.floor((v * sy + u * ky + .62 + dy) / 1.24 * SH))), k = (Y * SW + X) * 4; b[o++] = shot[k]; b[o++] = shot[k + 1]; b[o++] = shot[k + 2]; }
+      level(b); let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; if (s / 3 > best) { best = s / 3; t = m; return true; } return false;
+    };
+    for (const sx of [.92, 1, 1.08]) for (const sy of [.88, .95, 1, 1.06]) for (let dx = -.06; dx < .07; dx += .03) for (let dy = -.08; dy < .09; dy += .04) at([sx, sy, dx, dy, 0, 0]);
+    if (best > .2) for (const step of [.03, .015]) for (let n = 0, go = true; go && n < 4; n++) { go = false; for (let k = 0; k < 6; k++) for (const d of [step, -step]) { const m = t.slice(); m[k] += d; if (Math.abs(m[k] - (k < 2 ? 1 : 0)) < .17 && at(m)) go = true; } } // only worth it when it could be the same card
+    return { v: best, t };
   }
+  const alike = (ref, shot) => fit(ref, shot).v;
   /* Two small pictures of what is in view: one to remember, one to compare with it, so a change of card is noticed. */
   const view = (src, q) => ({ ref: flatten(src, q, RW, RH, new Uint8ClampedArray(RW * RH * 4)), shot: flatten(src, part(q, -.12, -.12, 1.12, 1.12), SW, SH, new Uint8ClampedArray(SW * SH * 4)) });
   /* How much fine detail there is just above the card: near 0 on a bare table, high when a grading label is there. */
   function busy(src, q) { const W = 180, H = 70, d = flatten(src, part(q, .04, -.34, .96, -.04), W, H, new Uint8ClampedArray(W * H * 4)); let n = 0, m = 0; const g = i => d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; for (let y = 0; y < H; y++) for (let x = 1; x < W - 1; x++) { const i = (y * W + x) * 4; m++; if (Math.abs(2 * g(i) - g(i - 4) - g(i + 4)) > 30) n++; } return n / m; }
-  return { RW, RH, SW, SH, alike, view, busy, N, corners, flatten, even, ink, part, head, words, foot };
+  /* Is there something printed on the picture that the clean picture doesn't have, such as the set's logo on a prerelease card?
+     ref: greys of the clean picture, TW x TH. q: the card in src. Small patches are looked up in the scan; over a stamp a whole block of them
+     finds nothing while the rest of the picture matches. Glare spoils patches all over, so then there is no answer. */
+  const TW = 128, TH = 179, TM = .1;
+  function stamp(ref, small, src, q0) { // small: the clean picture as for alike, to line the scan up first
+    const [sx, sy, dx, dy, kx, ky] = fit(small, view(src, q0).shot).t, q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => { const X = (u - .5) * sx + (v - .5) * kx + .5 + dx, Y = (v - .5) * sy + (u - .5) * ky + .5 + dy; return part(q0, X, Y, X, Y)[0]; });
+    const W = Math.round(TW * 1.2), H = Math.round(TH * 1.2), d = flatten(src, part(q, -TM, -TM, 1 + TM, 1 + TM), W, H, new Uint8ClampedArray(W * H * 4)), s = new Float32Array(W * H), w = 24, h = 17, n = w * h, ox = Math.round(TM * TW), oy = Math.round(TM * TH), v = [];
+    for (let i = 0; i < s.length; i++) s[i] = d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11;
+    for (let gy = 0; gy < 11; gy++) for (let gx = 0; gx < 9; gx++) {
+      const x = Math.round(4 + gx * (TW - 8 - w) / 8), y = Math.round(TH * .12 + gy * TH * .038); let m = 0, r = 0; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const p = ref[(y + j) * TW + x + i]; m += p; r += p * p; } const sd = Math.sqrt(Math.max(1, r / n - (m / n) ** 2));
+      const at = (dx, dy) => { const X = x + ox + dx, Y = y + oy + dy; if (X < 0 || Y < 0 || X + w > W || Y + h > H) return -1; let a = 0, b = 0, c = 0; for (let j = 0; j < h; j++) { let k = (Y + j) * W + X, l = (y + j) * TW + x; for (let i = 0; i < w; i++) { const z = s[k++]; a += z; b += z * z; c += z * ref[l++]; } } return (c / n - a * m / n / n) / (sd * Math.sqrt(Math.max(1, b / n - (a / n) ** 2))); };
+      let best = -1, bx = 0, by = 0; for (let dy = -10; dy <= 10; dy += 2) for (let dx = -10; dx <= 10; dx += 2) { const c = at(dx, dy); if (c > best) { best = c; bx = dx; by = dy; } } for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) best = Math.max(best, at(bx + dx, by + dy)); v.push(best);
+    }
+    const all = v.slice(0, 90).sort((a, b) => a - b), mid = all[45], bad = all.filter(x => x < .55).length; let low = 2, place = null; for (let y = 3; y < 9; y++) for (let x = 0; x < 8; x++) { const i = y * 9 + x, p = (v[i] + v[i + 1] + v[i + 9] + v[i + 10]) / 4; if (p < low) { low = p; place = [x, y]; } }
+    return { mid, low, bad, place, sure: mid > .7 && low < .36 && bad < 17, yes: mid > .7 && low < .44 && bad < 20, no: mid > .7 && low > .55 };
+  }
+  return { TW, TH, stamp, RW, RH, SW, SH, fit, alike, view, busy, N, corners, flatten, even, ink, part, head, words, foot };
 })();
 if (typeof module !== 'undefined') module.exports = Find;

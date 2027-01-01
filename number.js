@@ -34,8 +34,8 @@ const Num = (() => {
   }
   // The ways a card's number may be printed.
   function forms(c) {
-    const n = String(c.num).toUpperCase(); if (/^\d+$/.test(n)) { if (!c.total) return []; const a = String(+n), t = String(c.total); if (c.year >= 2020 && c.total <= 25) return [`${a}/${t}`, `${a.padStart(3, '0')}/${t.padStart(3, '0')}`]; return [c.year >= 2020 && !(c.year === 2020 && /^sm/.test(c.sid)) ? `${a.padStart(3, '0')}/${t.padStart(3, '0')}` : `${a}/${t}`]; } // three digits since 2020, so 6/172 can only be a cut-off 166/172
-    if (/^(TG|GG)\d+$/.test(n)) return [`${n}/${n.slice(0, 2)}${c.total}`]; return /^[A-Z]+\d+$/.test(n) && n.length >= 3 ? [n] : [];
+    const n = String(c.num).toUpperCase(); if (c.bare) return /^\d+$/.test(n) ? [n.padStart(3, '0')] : []; if (/^\d+$/.test(n)) { if (!c.total) return []; const a = String(+n), t = String(c.total); if (c.year >= 2020 && c.total <= 25) return [`${a}/${t}`, `${a.padStart(3, '0')}/${t.padStart(3, '0')}`]; return [c.year >= 2020 && !(c.year === 2020 && /^sm/.test(c.sid)) ? `${a.padStart(3, '0')}/${t.padStart(3, '0')}` : `${a}/${t}`]; } // three digits since 2020, so 6/172 can only be a cut-off 166/172
+    if (/^(TG|GG)\d+$/.test(n)) return [`${n}/${n.slice(0, 2)}${c.total}`]; return /^SWSH\d{3}$/.test(n) ? [n, n.slice(4)] : /^[A-Z]+\d+$/.test(n) && n.length >= 3 ? [n] : []; // the small SWSH is often too faint to read
   }
   /* Best real numbers for one stretch of one row: [[number, likelihood 0 to 1], ...] */
   const add = (a, b) => a === -Infinity ? b : b === -Infinity ? a : Math.max(a, b) + Math.log1p(Math.exp(-Math.abs(a - b)));
@@ -52,15 +52,22 @@ const Num = (() => {
     return [...beam.values()].filter(e => e.t.end).map(e => [e.t.end, Math.exp(add(e.b, e.n))]).sort((a, b) => b[1] - a[1]).slice(0, 6);
   }
   /* Everything in the picture that looks like a card number: [[number, likelihood], ...], best first. */
+  const bare = s => /^\d{3}$/.test(s); // today's promos have no slash: MEP EN 091
   function read(px, H, W) {
     const g = run(px, H, W), best = new Map();
     for (let r = 0; r < g.rows; r++) {
       // a number cut off by the edge of the picture is left alone: 166/172 would pass for 6/172
-      let a = -1, z = -1, n = 0, prev = 0; const end = () => { if (n >= 4 && a > 2 && z < g.cols - 2) for (const [s, p] of fit(g, r, Math.max(0, a - 3), Math.min(g.cols - 1, z + 3))) if (p > (best.get(s) || .002)) best.set(s, p); a = -1; n = 0; };
+      let a = -1, z = -1, n = 0, prev = 0; const end = () => { if (n >= 3 && a > 2 && z < g.cols - 2) for (const [s, p] of fit(g, r, Math.max(0, a - 3), Math.min(g.cols - 1, z + 3))) if ((n > 3 || bare(s)) && p > (best.get(s) || .002)) best.set(s, p); a = -1; n = 0; };
       for (let t = 0; t < g.cols; t++) { const o = (r * g.cols + t) * K; let c = 0; for (let i = 1; i < K; i++) if (g.p[o + i] > g.p[o + c]) c = i; if (c) { if (a >= 0 && t - z > 14) end(); if (a < 0) a = t; z = t; if (c !== prev) n++; } prev = c; } if (a >= 0) end();
     }
     return [...best].sort((a, b) => b[1] - a[1]).slice(0, 6);
   }
-  return { start, load, read, run, ready: () => !!ex, cards: s => cardsOf.get(s) || [], CH, K };
+  /* Which number to go with. list: [[number, sum of likelihoods], ...]; wrong: those already looked up that weren't the card in view.
+     A number with a slash or letters goes first. Three bare digits turn up by chance more easily, and may be what glare left of 012/086. */
+  function lead(list, wrong = new Map()) {
+    const top = (l, least) => { l.sort((a, b) => b[1] - a[1]); return l[0] && l[0][1] > least && (!l[1] || l[0][1] > l[1][1] * 2) ? l[0][0] : null; }, full = list.filter(x => !bare(x[0])), a = top(full, .35); if (a && !wrong.has(a)) return a;
+    return top(list.filter(([s, p]) => bare(s) && !full.some(([t, q]) => t.startsWith(s + '/') && q > p * .15)), .5) || a;
+  }
+  return { lead, start, load, read, run, ready: () => !!ex, bare, cards: s => cardsOf.get(s) || [], CH, K };
 })();
 if (typeof module !== 'undefined') module.exports = Num;

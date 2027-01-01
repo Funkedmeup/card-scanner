@@ -5,7 +5,7 @@ const cards = n => `${n} ${n === 1 ? 'card' : 'cards'}`;
 
 /* made: a card already opened on its own page, instead of a fresh scan. */
 function add(c, grade, face, made) {
-  const key = keyOf({ id: c.id, grade }), had = tray.find(x => x !== made && keyOf(x) === key); last = { key, any: c.key || Match.get(c.id)?.key, face, away: false, off: 0 };
+  const key = keyOf({ id: c.id, grade, mark: made?.mark }), had = tray.find(x => x !== made && keyOf(x) === key); last = { key, any: c.key || Match.get(c.id)?.key, face, away: false, off: 0, stamp: grade ? 0 : 14 };
   if (had && made) { had.qty = (had.qty || 1) + 1; keep(had); return toast(had, `Now ${had.qty} of ${had.name}`, 'Undo', () => { had.qty--; keep(had); }); }
   if (had) { last.twin = c; navigator.vibrate?.(20); return toast(had, `${had.name} is already in the tray`, 'Add another', () => { had.qty = (had.qty || 1) + 1; keep(had); }); }
   const n = made || { id: c.id, name: c.name, set: c.set, num: c.num, total: c.total, kind: 0, ...(grade ? { grade } : {}) }; n.uid = uid(); n.qty = made?.qty || 1;
@@ -49,7 +49,7 @@ function drawTrade(typing) {
   $('trRows').replaceChildren(...tray.map(c => {
     const li = el('li'), who = el('div'), open = el('button'), v = each(c), price = el('input'), q = el('div'), off = el('b', offerText(c)); li.dataset.u = c.uid; open.className = 'thumb'; open.setAttribute('aria-label', 'Open ' + c.name); open.append(pic(c)); open.onclick = () => { guesses = []; openCard(c, 'trade'); };
     who.append(el('strong', c.name), el('small', [c.set, fullNo(c)].filter(Boolean).join(' ')));
-    if (c.grade) who.append(el('small', c.grade.score ? Grade.name(c.grade) : c.grade.by + ', grade not set')); else if (c.kinds?.length > 1) { const s = el('select'); s.setAttribute('aria-label', 'Finish of ' + c.name); c.kinds.forEach((k, i) => s.append(new Option(k.label, i, false, i === c.kind))); s.onchange = () => { c.kind = +s.value; c.own = null; keep(c); }; who.append(s); }
+    if (c.grade) who.append(el('small', c.grade.score ? Grade.name(c.grade) : c.grade.by + ', grade not set')); else if (c.kinds?.length > 1) { const s = el('select'); s.setAttribute('aria-label', 'Finish of ' + c.name); c.kinds.forEach((k, i) => s.append(new Option(k.label, i, false, i === c.kind))); s.onchange = () => { c.kind = +s.value; if (c.kinds[c.kind].stamp) c.mark = 1; else delete c.mark; c.own = null; keep(c); }; who.append(s); }
     price.inputMode = 'decimal'; price.autocomplete = 'off'; price.placeholder = '0.00'; price.value = v == null ? '' : v.toFixed(2); price.setAttribute('aria-label', 'Price of ' + c.name); price.oninput = () => { const x = amount(price.value); c.own = valid(x) && x > 0 ? { value: x, unit: code1() } : null; saveTray(); drawTrade(price); }; price.onchange = () => { drawTray(); };
     const mk = (t, l, f) => { const b = el('button', t); b.setAttribute('aria-label', l); b.onclick = f; return b; }; q.className = 'step'; q.append(mk('−', 'One less ' + c.name, () => (c.qty || 1) > 1 ? step(c, -1) : drop(c)), el('span', c.qty || 1), mk('+', 'One more ' + c.name, () => step(c, 1))); off.className = 'off';
     const box = el('label'); box.append(el('small', code1()), price); li.append(open, who, box, q, off); return li;

@@ -15,7 +15,7 @@ const Match = (() => {
 
   function load(sets, text, light) { // light: names and numbers only, for the page itself; the background reader holds the rest
     const from = cards.length;
-    for (const [sid, set, tot, year, code, list, series] of sets) for (const [num, name] of list) cards.push({ id: sid + '-' + num, sid, set, total: tot, year, code, num, name, series, key: plain(name) });
+    for (const [sid, set, tot, year, code, list, series] of sets) { const bare = year >= 2023 && /promos?$/i.test(set); for (const [num, name] of list) cards.push({ id: sid + '-' + num, sid, set, total: bare ? 0 : tot, year, code, num, name, series, key: plain(name), ...(bare && { bare }) }); } // bare: printed with the set code and number only, MEP EN 091
     for (let i = from; i < cards.length; i++) { const c = cards[i]; byKey.has(c.key) ? byKey.get(c.key).push(c) : byKey.set(c.key, [c]); }
     if (light) return; if (!text) { for (let i = from; i < cards.length; i++) { const g = total.length; total.push(0); hps.push(0); groupCards.push([cards[i]]); cards[i].g = g; for (const w of new Set(words(cards[i].name))) link(w, g, 3); } return; } // sets newer than the text file: name only
     text.v.split(' ').forEach((w, i) => { vocab.set(w, i); idf[i] = Math.log(text.g.length / text.df[i]); post[i] = []; (byLen[w.length] ??= []).push(w); });
@@ -101,6 +101,7 @@ const Match = (() => {
   function number(c, flat, upper) {
     let s = 0; if (c.code && new RegExp(`(^|[^A-Z])${c.code.replace(/\W/g, '.')}(EN|[^A-Z]|$)`).test(upper)) s += 4;
     if (/^[A-Z]+\d/i.test(c.num)) return s + (upper.replace(/\s/g, '').includes(c.num.toUpperCase()) ? 14 : 0);
+    if (c.bare && new RegExp(`(^|[^A-Z])${c.code}[^A-Z0-9]*(E[NM])?[^A-Z0-9]*${c.num}(?!\\d)`).test(upper)) return s + 14;
     if (!c.total || !/^\d+$/.test(c.num)) return s;
     const a = n0(c.num), t = String(c.total), A = a.padStart(3, '0'), T = t.padStart(3, '0'); let best = 0;
     if (a.length === 2 && T !== t && new RegExp(`(^|[^0-9])${a}/${T}([^0-9]|$)`).test(flat)) best = 11; // the leading zero went missing

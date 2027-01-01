@@ -137,8 +137,8 @@ async function compareArt(m, seen, key, patient) { // weighs in how much each pr
    works alongside, going through the whole card. The camera never stops. */
 let turn = 0, missing = 0, looks = 0, latest = null, epoch = 0, likeness = new Map(), asked = '', slab = null, slabLooks = 0, still = null;
 let last = null, sight = null; // the card just added, and the one being read now: what each looks like, so a swap is noticed
-let seen = new Map(), glimpses = 0, busyRead = false, proof = null; // numbers seen on this card so far; whether the slow reader is at work; the check on the best number
-const unread = () => { call('forget', { key: epoch }).catch(() => {}); latest?.free?.(); latest = null; turn = looks = slabLooks = glimpses = 0; slab = null; likeness = new Map(); seen = new Map(); proof = null; epoch++; $('match').hidden = true; };
+let seen = new Map(), glimpses = 0, busyRead = false, proof = null, tried = new Map(); // numbers seen on this card so far; whether the slow reader is at work; the check on the best number; numbers checked that didn't fit
+const unread = () => { call('forget', { key: epoch }).catch(() => {}); latest?.free?.(); latest = null; turn = looks = slabLooks = glimpses = 0; slab = null; likeness = new Map(); seen = new Map(); proof = null; tried = new Map(); epoch++; $('match').hidden = true; };
 function fresh() { unread(); missing = 0; hint(IDLE); }
 let dim = false; // was the last frame dark?
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -150,15 +150,18 @@ let order = [0, 1, 2, 3, 4]; // the places to look, the one that worked last fir
 async function glimpse(id, at) {
   const k = glimpses++, mine = epoch, tries = (k % 2 ? [order[0], ...order.slice(3)] : order.slice(0, 3)).map(v => [v, k % 4 > 1 && at.other ? at.other : at.at, VIEWS[v]]); // two frames cover every place
   const res = await call('glimpse', { id, tries }); if (mine !== epoch) return null;
-  for (const [v, got] of res) { for (const [s, p] of got) { const e = seen.get(s) || { sum: 0, n: 0, top: 0 }; e.sum += p; e.n++; e.top = Math.max(e.top, p); seen.set(s, e); } if (got[0]?.[1] > .5) order = [v, ...order.filter(x => x !== v)]; }
-  const l = [...seen].sort((a, b) => b[1].sum - a[1].sum), a = l[0]; return a && a[1].sum > .35 && (!l[1] || a[1].sum > l[1][1].sum * 2) ? { s: a[0], ...a[1] } : null;
+  for (const [v, got] of res) { for (const [s, p] of got) { const e = seen.get(s) || { sum: 0, n: 0, top: 0 }; e.sum += p; e.n++; e.top = Math.max(e.top, p); seen.set(s, e); } if (got.length && got[0][1] > (Num.bare(got[0][0]) ? .8 : .5)) order = [v, ...order.filter(x => x !== v)]; }
+  const a = Num.lead([...seen].map(([s, e]) => [s, e.sum]), tried); return a ? { s: a, ...seen.get(a) } : null;
 }
 /* Which card with this number is it? Its picture has to look like the one in view, or its name has to be readable. Returns the card, or null when nothing fits. */
 async function prove(best, view, mine, bar) {
   const cards = Num.cards(best.s); if (cards.length === 1) priceSoon(cards[0].id).catch(() => {});
   const byPicture = (async () => {
     const refs = await Promise.all(cards.map(cleanArt)); if (mine !== epoch) return null;
-    const likes = await call('alike', { refs, shot: view.shot }), fits = cards.map((c, i) => ({ c, v: likes[i] })).filter(x => x.v != null).sort((a, b) => b.v - a.v), f = fits[0], need = best.sum > 1.6 ? .3 : best.sum > .8 ? .36 : .46; if (!f) return null; // the same card scores about .7, a different one about .15
+    const likes = await call('alike', { refs, shot: view.shot });
+    // A promo without a picture of its own is often a reprint: the same card from a regular set will do to recognise it.
+    if (Num.bare(best.s) && !likes.some(v => v > .5)) for (const [i, c] of cards.entries()) { if (refs[i]) continue; const kin = (await Promise.all(Match.twins(c).filter(x => x.year >= c.year - 2).slice(0, 8).map(cleanArt))).filter(Boolean); if (mine !== epoch) return null; if (kin.length) { const v = Math.max(...await call('alike', { refs: kin, shot: view.shot })); if (v > (best.sum > 1.6 ? .4 : .5)) return c; } }
+    const fits = cards.map((c, i) => ({ c, v: likes[i] })).filter(x => x.v != null).sort((a, b) => b.v - a.v), f = fits[0], need = best.sum > 1.6 ? .33 : best.sum > .8 ? .4 : .5; if (!f) return null; // the same card scores about .7, a different one about .15
     return f.v > (fits.length < cards.length ? .6 : need) && (!fits[1] || f.v > fits[1].v + .06) ? f.c : null;
   })().catch(() => null);
   const byName = (async () => {
@@ -168,8 +171,8 @@ async function prove(best, view, mine, bar) {
   const one = await Promise.race([byPicture.then(c => c || byName), byName.then(c => c || byPicture)]); return { card: one };
 }
 function land(c, g, face, id, at) { // into the tray, and look for a grading label while the card is still there
-  call('hold', { id }).catch(() => {}); guesses = Match.near(c); add(c, g, face); trace(null); const label = last && !g ? (last.label = 3, checkLabel(id, at, true)) : null; unread();
-  photo(id, at.at, 720, 1006).then(p => { if (p) keepShot(c.id, p); }).catch(() => {}); Promise.resolve(label).finally(() => letGo(id));
+  call('hold', { id }).catch(() => {}); guesses = Match.near(c); add(c, g, face); trace(null); const l = last, label = last && !g ? (last.label = 3, checkLabel(id, at, true)) : null; unread();
+  photo(id, at.at, 720, 1006).then(p => { if (p) keepShot(c.id, p); }).catch(() => {}); Promise.allSettled([label, g ? null : priceSoon(c.id).then(() => wait(0)).then(() => l === last && !l.marking && checkStamp(id, at))]).finally(() => letGo(id));
 }
 const refused = new Map(); // cards taken back moments ago
 async function recheck(entry, c, view) {
@@ -188,11 +191,32 @@ async function checkLabel(id, at) {
     else if (g?.sure || (g && !l.label)) { c.grade = { by: g.by, score: g.sure ? g.score : '', cert: g.cert }; l.key = keyOf(c); l.label = 0; toast(c, '', 'Undo', () => drop(c)); fill(c); } else if (!g && !Grade.hints(t) && l.label < 2) l.label = 0;
   } catch {} finally { l.reading = false; }
 }
+/* A prerelease or promo copy can have the same number as the plain card, with only a stamp on the picture to tell them apart. When stamped copies
+   of the card just added exist, the scan is compared with the clean picture, until two frames agree on where the stamp is. */
+const plainArt = new Map();
+async function greyArt(c) {
+  if (!plainArt.has(c.id)) { const r = await fetch(art(c), { mode: 'cors', signal: AbortSignal.timeout?.(6000) }); if (!r.ok) throw new Error('art'); const b = await createImageBitmap(await r.blob()), s = canvas(Find.TW, Find.TH), x = s.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, s.width, s.height); const d = x.getImageData(0, 0, s.width, s.height).data; if (plainArt.size > 30) plainArt.clear(); plainArt.set(c.id, Float32Array.from({ length: d.length / 4 }, (_, i) => d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11)); }
+  return plainArt.get(c.id);
+}
+async function checkStamp(id, at) {
+  const l = last, m = Match.get((l.entry || l.twin)?.id), plain = l.entry || tray.find(x => x.id === m?.id && !x.grade && !x.mark) || tray.find(x => x.id === m?.id && !x.grade); if (!plain?.kinds) return; // the versions arrive with the price
+  const marked = plain.kinds.map((k, i) => ({ k, i })).filter(x => x.k.stamp); if (!marked.length || !m || m.bare || m.year < 2020 || (l.entry && (plain.grade || plain.own || plain.kind))) { l.stamp = 0; return; }
+  l.marking = true; l.stamp--;
+  try {
+    const [ref, small] = await Promise.all([greyArt(m), cleanArt(m)]); if (!small) { l.stamp = 0; return; } let r = await call('stamp', { id, at: at.at, ref, small }); if (r && !r.yes && !r.no && at.other) r = await call('stamp', { id, at: at.other, ref, small }); if (last !== l || !r) return; if (r.no && (l.bare = (l.bare || 0) + 1) > 1) l.stamp = 0; if (!r.yes) return;
+    const [x, y] = r.place; if (!r.sure && !(l.spots ??= []).some(p => Math.abs(p[0] - x) < 2 && Math.abs(p[1] - y) < 2)) { l.spots.push(r.place); return; }
+    l.stamp = 0; const pick = (marked.find(x => x.k.stamp.length === 1 && x.k.stamp[0] === 'set-logo') || marked[0]), had = tray.find(x => x !== l.entry && x.id === m.id && !x.grade && x.mark); let e = l.entry;
+    if (had) { if (e) { tray = tray.filter(x => x !== e); saveTray(); } l.entry = null; l.twin = m; l.key = keyOf(had); drawTray(); return toast(had, `${had.name}, stamped, is already in the tray`, 'Add another', () => { had.qty = (had.qty || 1) + 1; keep(had); }); }
+    if (e) { if (!tray.includes(e) || e.kind || e.grade || e.own) return; e.kind = pick.i; e.mark = 1; } else { e = { ...plain, kind: pick.i, mark: 1, qty: 1, own: null }; delete e.deal; add(m, null, l.face, e); last.stamp = last.label = 0; }
+    keep(e); drawTray(); toast(e, `${e.name}, ${pick.k.label.split(', ').pop()}  ${plainMoney(each(e))}`, 'Not stamped', () => { e.kind = 0; delete e.mark; keep(e); drawTray(); });
+  } catch { l.stamp -= 3; } finally { l.marking = false; }
+}
+const spell = s => Num.bare(s) ? Num.cards(s).map(c => c.bare ? `${c.code} EN ${s}` : c.num).join('\n') : s; // a number as the slow reader expects it
 /* The slow reader's verdict on the whole card. */
 async function study(id, at, face) {
   busyRead = true; const mine = epoch; let m, kept = false; call('hold', { id }).catch(() => {});
   try {
-    const lead = [...seen].sort((a, b) => b[1].sum - a[1].sum)[0]; m = await look(id, at, mine, turn++, lead && lead[1].sum > .6 ? lead[0] : ''); if (mine !== epoch || open() || !live) return; looks++;
+    const lead = Num.lead([...seen].map(([s, e]) => [s, e.sum]), tried); m = await look(id, at, mine, turn++, lead && seen.get(lead).sum > .6 ? spell(lead) : ''); if (mine !== epoch || open() || !live) return; looks++;
     if (m.named && !m.sure) { if (likeness.key !== m.list[0].key) { likeness = new Map(); likeness.key = m.list[0].key; } priceSoon(m.list[0].id).catch(() => {}); await compareArt(m, likeness, mine).catch(() => {}); if (mine !== epoch || open() || !live) return; }
     latest?.free(); latest = m; kept = true; if (m.slab && !(slab?.sure && !m.slab.sure)) slab = m.slab;
     if (m.japan) return hint('Japanese card. This app only has English cards so far');
@@ -219,16 +243,16 @@ const same2 = (c, g) => last && !last.away && (last.key === keyOf({ id: c.id, gr
     if (!face) { still = null; if (++missing > 1 && last) last.away = true; if (missing > 4) { asked = ''; if (looks || glimpses) unread(); hint(last && tray.length ? NEXT : IDLE); } await wait(60); continue; }
     missing = 0; const spot = at.at.flat(), moved = !still || spot.some((v, i) => Math.abs(v - still[i]) > .06); still = spot;
     // The card just added is still lying there: rest until it moves away or another one covers it. A card swapped halfway through starts afresh.
-    if (old?.face) { if (v > .58) { old.off = 0; if (v > .7) old.face = face; if (old === last) { hint(NEXT); if (last.label > 0 && !moved && !last.reading) { call('hold', { id }).catch(() => {}); checkLabel(id, at).finally(() => letGo(id)); } await wait(110); continue; } } else if (++old.off < 2) { await wait(20); continue; } else if (old !== last) unread(); }
+    if (old?.face) { if (v > .58) { old.off = 0; if (v > .7) old.face = face; if (old === last) { hint(NEXT); if (last.label > 0 && !moved && !last.reading) { call('hold', { id }).catch(() => {}); checkLabel(id, at).finally(() => letGo(id)); } if (last.stamp > 0 && !moved && !last.marking) { call('hold', { id }).catch(() => {}); checkStamp(id, at).finally(() => letGo(id)); } await wait(110); continue; } } else if (++old.off < 2) { await wait(20); continue; } else if (old !== last) unread(); }
     if (!looks && !glimpses) { sight = { face, off: 0 }; hint('Reading…'); }
     if (quick) {
       const best = await glimpse(id, at), mine = epoch; if (!live || open()) continue;
-      if (best && (!proof || proof.s !== best.s || (proof.done && best.sum > proof.sum + .5))) {
-        const p = proof = { s: best.s, sum: best.sum, done: false }; prove(best, face, mine, busyRead ? null : call('bar', { id, at: at.at }).catch(() => null)).then(x => { p.done = true; if (mine === epoch && proof === p) p.card = x?.card || null; }).catch(() => { p.done = true; });
+      if (best && (!proof || proof.done || proof.s !== best.s) && !(best.sum < tried.get(best.s) + .5) && !(proof?.card && proof.s === best.s)) {
+        const p = proof = { s: best.s, sum: best.sum, done: false }; prove(best, face, mine, busyRead ? null : call('bar', { id, at: at.at }).catch(() => null)).then(x => { p.done = true; if (mine === epoch) { if (!x?.card) tried.set(p.s, p.sum); if (proof === p) p.card = x?.card || null; } }).catch(() => { p.done = true; if (mine === epoch) tried.set(p.s, p.sum); });
         await Promise.race([wait(120), (async () => { while (!p.done && mine === epoch) await wait(15); })()]);
       }
       // Read clearly in two frames, and only one card has that number: no need to wait for the picture. It is checked right after, and the card taken back if it doesn't match.
-      const only = mine === epoch && !proof?.card && best && best.n > 1 && best.sum > 1.5 && Num.cards(best.s).length === 1 ? Num.cards(best.s)[0] : null;
+      const only = mine === epoch && !proof?.card && best && best.n > 1 && best.sum > 1.5 && !Num.bare(best.s) && Num.cards(best.s).length === 1 ? Num.cards(best.s)[0] : null;
       if (only && last?.any !== only.key && !(refused.get(only.id) > performance.now() - 6000)) { land(only, null, face, id, at); recheck(last.entry, only, face).catch(() => {}); continue; }
       if (mine === epoch && proof?.card) { const c = proof.card; if (same2(c, null)) { last.face = face; last.off = 0; unread(); } else land(c, null, face, id, at); continue; }
       if (mine !== epoch) continue;
@@ -252,7 +276,8 @@ async function readPhoto(img) {
     for (const part of [1, .62]) {
       const side = Math.max(W, H) * part, n = Math.min(2400, Math.round(side)), c = canvas(n, n), x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#777'; x.fillRect(0, 0, n, n); const k = n / side; x.drawImage(img, (n - W * k) / 2, (n - H * k) / 2, W * k, H * k);
       const id = ++frameNo, f = await call('see', eye ? { id, n, any: true, pixels: x.getImageData(0, 0, n, n).data } : { id, n, any: true, pic: c }), at = f.at; if (!f.face) continue; await call('hold', { id });
-      const same = new Map(); for (let i = 0; i < 5; i++) { const now = await look(id, at, key, i); tries++; if (now.named && !now.sure) await compareArt(now, same, key, true).catch(() => {}); if (now.named || !m?.named) m = now; if (now.sure) break; }
+      const near = quick ? (await call('glimpse', { id, tries: VIEWS.map((v, j) => [j, at.at, v]) }).catch(() => [])).flatMap(x => x[1]) : [], lead = spell(Num.lead(near) || '');
+      const same = new Map(); for (let i = 0; i < 5; i++) { const now = await look(id, at, key, i, lead); tries++; if (now.named && !now.sure) await compareArt(now, same, key, true).catch(() => {}); if (now.named || !m?.named) m = now; if (now.sure) break; }
       if (m?.named) break; call('forget', { key }); letGo(id);
     }
   } catch { return findView('Couldn’t read that photo', 'Search for the card instead.'); }
@@ -268,14 +293,14 @@ const FOILS = { pokeball: 'Poké Ball foil', masterball: 'Master Ball foil', cos
 const good = n => typeof n === 'number' && n > 0 ? n : null, cap = s => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, ' ');
 function kindsOf(d) {
   const out = [], seen = new Set();
-  const add = (p, extra) => {
+  const stampName = s => s === 'set-logo' ? `${d.set?.name || 'Set logo'} stamp` : s === 'player-rewards-program' ? 'Play! Pokémon stamp' : cap(s), add = (p, extra) => {
     const tp = p?.tcgplayer; if (tp) for (const [k, v] of Object.entries(tp)) {
       if (!v || typeof v !== 'object') continue; const market = good(v.marketPrice) || good(v.midPrice), key = (v.productId || '') + k; if (!market || seen.has(key)) continue; seen.add(key);
       const base = TITLES[k] || cap(k); let label = extra ? (extra.foil ? extra.foil + (extra.more ? ', ' + extra.more : '') : base + ', ' + extra.more) : base; if (out.some(o => o.label === label)) label += extra?.foil ? `, ${base.toLowerCase()}` : ' (other version)';
-      out.push({ label, pid: v.productId || null, value: market, low: good(v.lowPrice), mid: good(v.marketPrice) ? good(v.midPrice) : null, unit: 'USD', at: tp.updated, from: 'TCGplayer', exact: !!good(v.marketPrice) });
+      out.push({ label, pid: v.productId || null, value: market, low: good(v.lowPrice), mid: good(v.marketPrice) ? good(v.midPrice) : null, unit: 'USD', at: tp.updated, from: 'TCGplayer', exact: !!good(v.marketPrice), ...(extra?.stamp?.length && { stamp: extra.stamp }) });
     }
   };
-  add(d.pricing); for (const v of d.variants_detailed || []) { const more = [v.stamp].flat().filter(x => typeof x === 'string').map(cap).join(' '), foil = typeof v.foil === 'string' ? FOILS[v.foil] || cap(v.foil) + ' foil' : ''; add(v.pricing, more || foil ? { more, foil } : null); }
+  add(d.pricing); for (const v of d.variants_detailed || []) { const stamp = [v.stamp].flat().filter(x => typeof x === 'string'), more = stamp.map(stampName).join(', '), foil = typeof v.foil === 'string' ? FOILS[v.foil] || cap(v.foil) + ' foil' : ''; add(v.pricing, more || foil ? { more, foil, stamp: stamp.filter(x => x !== '1st-edition') } : null); }
   const cm = d.pricing?.cardmarket; if (!out.length && cm) for (const [s, l] of [['', 'Normal'], ['-holo', 'Holo']]) { const v = good(cm['trend' + s]) || good(cm['avg' + s]); if (v) out.push({ label: l, value: v, low: good(cm['low' + s]), mid: null, unit: 'EUR', at: cm.updated, from: 'Cardmarket (Europe)', exact: true }); }
   return out;
 }
@@ -284,7 +309,7 @@ const heard = new Map(); // prices asked for in the last ten minutes, so the sam
 function priceSoon(id, again) { const h = heard.get(id); if (h && !again && Date.now() - h.at < 6e5) return h.p; const p = priceOf(id); heard.set(id, { at: Date.now(), p }); p.catch(() => heard.delete(id)); return p; }
 /* The price in use: one typed in by hand, the graded price, or the market price of the chosen finish. */
 function kindNow(c) { const k = c.kinds?.[c.kind]; if (c.own) return { label: c.grade ? Grade.name(c.grade) : k?.label || 'Normal', value: c.own.value, unit: c.own.unit, from: 'Your price', exact: true, own: true }; return c.grade ? (c.gp?.for === Grade.name(c.grade) && c.gp.pid === (k?.pid ?? null) ? c.gp : null) : k; }
-const keyOf = c => c.id + '|' + Grade.name(c.grade);
+const keyOf = c => c.id + '|' + Grade.name(c.grade) + (c.mark ? '|stamp' : ''); // mark: a stamped copy, kept apart from a plain one
 async function getRates() { if (rates && Date.now() - rates.got < 432e5) return; try { const r = await get('https://api.frankfurter.dev/v1/latest?base=USD&symbols=CAD,EUR'); if (r.rates?.CAD > 0 && r.rates?.EUR > 0) { rates = { cad: r.rates.CAD, eur: r.rates.EUR, day: r.date, got: Date.now() }; mem.set('rates', rates); if (!$('result').hidden) draw(); if (!$('list').hidden) rows(); if (!$('check').hidden) drawCheck(); if (!$('trade').hidden) drawTrade(); drawTray(); } } catch {} }
 function conv(v, unit) { // [amount, currency shown]
   if (!rates) return [v, unit]; const usd = unit === 'EUR' ? v / rates.eur : unit === 'CAD' ? v / rates.cad : v; return cur === 'CAD' ? [usd * rates.cad, 'CAD'] : [usd, 'USD'];
@@ -301,7 +326,7 @@ function openCard(c, where) { from = where; card = c; $('art').removeAttribute('
 function pick(c, grade) { const s = !grade && saved.find(x => x.id === c.id && !x.grade), n = s ? { ...s } : { uid: uid(), id: c.id, name: c.name, set: c.set, num: c.num, total: c.total, kind: 0, qty: 1, ...(grade ? { grade } : {}) }; openCard(n, null); }
 /* Fetches prices into a card and shows them wherever that card is on screen. */
 async function priceInto(c, again) {
-  const p = await priceSoon(c.id, again), was = c.kinds?.[c.kind]?.label; if (!p.kinds.length && c.kinds?.length) { c.got = Date.now(); return ''; } Object.assign(c, p); c.kind = Math.max(0, p.kinds.findIndex(k => k.label === was)); c.got = Date.now(); let msg = '';
+  const p = await priceSoon(c.id, again), was = c.kinds?.[c.kind]?.label; if (!p.kinds.length && c.kinds?.length) { c.got = Date.now(); return ''; } Object.assign(c, p); c.kind = Math.max(0, p.kinds.findIndex(k => k.label === was || (/Set-logo/.test(was) && k.label.endsWith(' stamp') && k.stamp?.length === 1 && k.stamp[0] === 'set-logo'))); c.got = Date.now(); let msg = '';
   if (c.grade?.score) msg = await gradedInto(c, again); keep(c); return msg;
 }
 async function price(again) {
@@ -317,7 +342,7 @@ function draw(msg = '', wait = false) {
   const c = card, k = kindNow(c), inTray = tray.includes(c), mineToo = saved.includes(c) || saved.some(x => x.uid === c.uid);
   $('name').textContent = c.name; $('meta').textContent = [c.set, fullNo(c), c.rarity].filter(Boolean).join(' · '); $('slab').hidden = !c.grade; $('slab').textContent = c.grade ? c.grade.score ? Grade.name(c.grade) : c.grade.by + ' grade?' : '';
   if (c.image) face(c, c.image);
-  $('kinds').replaceChildren(...((c.kinds?.length || 0) > 1 ? c.kinds.map((x, i) => { const b = el('button', x.label); if (!c.grade) b.append(el('span', money(x.value, x.unit))); b.setAttribute('aria-pressed', i === c.kind); b.onclick = () => { c.kind = i; if (!c.grade) c.own = null; keep(c); draw(); if (c.grade?.score) price(); }; return b; }) : []));
+  $('kinds').replaceChildren(...((c.kinds?.length || 0) > 1 ? c.kinds.map((x, i) => { const b = el('button', x.label); if (!c.grade) b.append(el('span', money(x.value, x.unit))); b.setAttribute('aria-pressed', i === c.kind); b.onclick = () => { c.kind = i; if (x.stamp) c.mark = 1; else delete c.mark; if (!c.grade) c.own = null; keep(c); draw(); if (c.grade?.score) price(); }; return b; }) : []));
   $('which').hidden = !((c.kinds?.length || 0) > 1);
   $('price').hidden = !k && wait; $('price').textContent = k ? money(k.value, k.unit) : 'No price yet'; $('price').className = !k ? 'nil' : $('price').textContent.length > 7 ? 'long' : ''; $('cur').hidden = !k;
   const u = c.grade && !c.own ? c.kinds?.[c.kind] : null, stuck = !!c.grade && !k && !wait; $('raw').hidden = !u; $('raw').textContent = u ? `Ungraded ${money(u.value, u.unit)} ${conv(1, u.unit)[1]}` : '';

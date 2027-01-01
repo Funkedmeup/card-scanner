@@ -34,7 +34,8 @@ const Num = (() => {
   }
   // The ways a card's number may be printed.
   function forms(c) {
-    const n = String(c.num).toUpperCase(); if (c.bare) return /^\d+$/.test(n) ? [n.padStart(3, '0')] : []; if (/^\d+$/.test(n)) { if (!c.total) return []; const a = String(+n), t = String(c.total); if (c.year >= 2020 && c.total <= 25) return [`${a}/${t}`, `${a.padStart(3, '0')}/${t.padStart(3, '0')}`]; return [c.year >= 2020 && !(c.year === 2020 && /^sm/.test(c.sid)) ? `${a.padStart(3, '0')}/${t.padStart(3, '0')}` : `${a}/${t}`]; } // three digits since 2020, so 6/172 can only be a cut-off 166/172
+    const n = String(c.num).toUpperCase(); if (c.as) return c.as.includes('/') ? [c.as] : []; if (c.bare) return /^\d+$/.test(n) ? [n.padStart(3, '0')] : []; if (/^\d+$/.test(n)) { if (!c.total) return []; const a = String(+n), t = String(c.total); if (c.year >= 2020 && c.total <= 25) return [`${a}/${t}`, `${a.padStart(3, '0')}/${t.padStart(3, '0')}`, ...(c.sid === 'cel25' ? [a.padStart(3, '0')] : [])]; // on shiny Celebrations cards often only half of 025/025 can be read
+      return [c.year >= 2020 && !(c.year === 2020 && /^sm/.test(c.sid)) ? `${a.padStart(3, '0')}/${t.padStart(3, '0')}` : `${a}/${t}`]; } // three digits since 2020, so 6/172 can only be a cut-off 166/172
     if (/^(TG|GG)\d+$/.test(n)) return [`${n}/${n.slice(0, 2)}${c.total}`]; return /^SWSH\d{3}$/.test(n) ? [n, n.slice(4)] : /^[A-Z]+\d+$/.test(n) && n.length >= 3 ? [n] : []; // the small SWSH is often too faint to read
   }
   /* Best real numbers for one stretch of one row: [[number, likelihood 0 to 1], ...] */

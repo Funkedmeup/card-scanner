@@ -138,7 +138,7 @@ async function compareArt(m, seen, key, patient) { // weighs in how much each pr
 let turn = 0, missing = 0, looks = 0, latest = null, epoch = 0, likeness = new Map(), asked = '', slab = null, slabLooks = 0, still = null;
 let last = null, sight = null; // the card just added, and the one being read now: what each looks like, so a swap is noticed
 let seen = new Map(), glimpses = 0, busyRead = false, proof = null, tried = new Map(); // numbers seen on this card so far; whether the slow reader is at work; the check on the best number; numbers checked that didn't fit
-const unread = () => { call('forget', { key: epoch }).catch(() => {}); latest?.free?.(); latest = null; turn = looks = slabLooks = glimpses = 0; slab = null; likeness = new Map(); seen = new Map(); proof = null; tried = new Map(); epoch++; $('match').hidden = true; };
+const unread = () => { call('forget', { key: epoch }).catch(() => {}); latest?.free?.(); latest = null; turn = looks = slabLooks = glimpses = 0; slab = null; likeness = new Map(); seen = new Map(); proof = null; tried = new Map(); unsettled = 0; epoch++; $('match').hidden = true; };
 function fresh() { unread(); missing = 0; hint(IDLE); }
 let dim = false; // was the last frame dark?
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -153,8 +153,18 @@ async function glimpse(id, at) {
   for (const [v, got] of res) { for (const [s, p] of got) { const e = seen.get(s) || { sum: 0, n: 0, top: 0 }; e.sum += p; e.n++; e.top = Math.max(e.top, p); seen.set(s, e); } if (got.length && got[0][1] > (Num.bare(got[0][0]) ? .8 : .5)) order = [v, ...order.filter(x => x !== v)]; }
   const a = Num.lead([...seen].map(([s, e]) => [s, e.sum]), tried); return a ? { s: a, ...seen.get(a) } : null;
 }
+/* The original, or one of its anniversary reprints? The number is the same, so the scan is held against each one's picture, only where those differ:
+   the Pikachu logo with 25 or 30. Returns the card, or null when this frame can't tell or a picture is missing; after a few of those the person is asked,
+   because the prices can be worlds apart. */
+let unsettled = 0;
+async function settle(id, at, kin) {
+  const refs = await Promise.all(kin.map(c => Promise.all([bigArt(c), cleanArt(c)]).then(([a, small]) => small ? { px: a.px, small } : null, () => null))); let out = null;
+  if (refs.every(Boolean)) { let r = await call('tell', { id, at: at.at, refs }); if (r && r.lead < .15 && at.other) r = await call('tell', { id, at: at.other, refs }); if (r && r.lead >= .15) out = kin[r.best]; }
+  if (out) unsettled = 0; else unsettled++; return out;
+}
+const askWhich = kin => { unsettled = 0; asked = kin[0].key; choose(kin, c => { asked = c.key; show(null); add(c, null, null); }); $('findMsg').textContent = 'Same number on each. Look for the Pikachu logo with 25 or 30 on the picture.'; };
 /* Which card with this number is it? Its picture has to look like the one in view, or its name has to be readable. Returns the card, or null when nothing fits. */
-async function prove(best, view, mine, bar) {
+async function prove(best, view, mine, bar, id, at) {
   const cards = Num.cards(best.s); if (cards.length === 1) priceSoon(cards[0].id).catch(() => {});
   const byPicture = (async () => {
     const refs = await Promise.all(cards.map(cleanArt)); if (mine !== epoch) return null;
@@ -162,11 +172,12 @@ async function prove(best, view, mine, bar) {
     // A promo without a picture of its own is often a reprint: the same card from a regular set will do to recognise it.
     if (Num.bare(best.s) && !likes.some(v => v > .5)) for (const [i, c] of cards.entries()) { if (refs[i]) continue; const kin = (await Promise.all(Match.twins(c).filter(x => x.year >= c.year - 2).slice(0, 8).map(cleanArt))).filter(Boolean); if (mine !== epoch) return null; if (kin.length) { const v = Math.max(...await call('alike', { refs: kin, shot: view.shot })); if (v > (best.sum > 1.6 ? .4 : .5)) return c; } }
     const fits = cards.map((c, i) => ({ c, v: likes[i] })).filter(x => x.v != null).sort((a, b) => b.v - a.v), f = fits[0], need = best.sum > 1.6 ? .33 : best.sum > .8 ? .4 : .5; if (!f) return null; // the same card scores about .7, a different one about .15
-    return f.v > (fits.length < cards.length ? .6 : need) && (!fits[1] || f.v > fits[1].v + .06) ? f.c : null;
+    const kin = Match.family(f.c), other = fits.find(x => !kin.includes(x.c)), ok = f.v > (cards.some((c, i) => likes[i] == null && !kin.includes(c)) ? .6 : need) && (!other || f.v > other.v + .06); if (!ok) return null;
+    return kin.length > 1 ? settle(id, at, kin) : f.c;
   })().catch(() => null);
   const byName = (async () => {
     const pic = await bar; if (!pic) return null; const words = (await readText(0, pic)).lines.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z]{3,}/g) || []; if (mine !== epoch) return null;
-    const fits = cards.map(c => ({ c, v: Match.nameIn(c, words) })).filter(x => x.v).sort((a, b) => b.v - a.v); return fits[0] && (!fits[1] || (fits[0].v > fits[1].v && Match.plain(fits[0].c.name) !== Match.plain(fits[1].c.name))) ? fits[0].c : null;
+    const fits = cards.map(c => ({ c, v: Match.nameIn(c, words) })).filter(x => x.v).sort((a, b) => b.v - a.v); return fits[0] && (!fits[1] || (fits[0].v > fits[1].v && Match.plain(fits[0].c.name) !== Match.plain(fits[1].c.name))) && Match.family(fits[0].c).length < 2 ? fits[0].c : null;
   })().catch(() => null);
   const one = await Promise.race([byPicture.then(c => c || byName), byName.then(c => c || byPicture)]); return { card: one };
 }
@@ -193,11 +204,12 @@ async function checkLabel(id, at) {
 }
 /* A prerelease or promo copy can have the same number as the plain card, with only a stamp on the picture to tell them apart. When stamped copies
    of the card just added exist, the scan is compared with the clean picture, until two frames agree on where the stamp is. */
-const plainArt = new Map();
-async function greyArt(c) {
-  if (!plainArt.has(c.id)) { const r = await fetch(art(c), { mode: 'cors', signal: AbortSignal.timeout?.(6000) }); if (!r.ok) throw new Error('art'); const b = await createImageBitmap(await r.blob()), s = canvas(Find.TW, Find.TH), x = s.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, s.width, s.height); const d = x.getImageData(0, 0, s.width, s.height).data; if (plainArt.size > 30) plainArt.clear(); plainArt.set(c.id, Float32Array.from({ length: d.length / 4 }, (_, i) => d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11)); }
+const plainArt = new Map(); // id: {px: the clean picture, grey}
+async function bigArt(c) {
+  if (!plainArt.has(c.id)) { const r = await fetch(art(c), { mode: 'cors', signal: AbortSignal.timeout?.(6000) }); if (!r.ok) throw new Error('art'); const b = await createImageBitmap(await r.blob()), s = canvas(Find.TW, Find.TH), x = s.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, s.width, s.height); const px = x.getImageData(0, 0, s.width, s.height).data; if (plainArt.size > 30) plainArt.clear(); plainArt.set(c.id, { px, grey: Float32Array.from({ length: px.length / 4 }, (_, i) => px[i * 4] * .3 + px[i * 4 + 1] * .59 + px[i * 4 + 2] * .11) }); }
   return plainArt.get(c.id);
 }
+const greyArt = async c => (await bigArt(c)).grey;
 async function checkStamp(id, at) {
   const l = last, m = Match.get((l.entry || l.twin)?.id), plain = l.entry || tray.find(x => x.id === m?.id && !x.grade && !x.mark) || tray.find(x => x.id === m?.id && !x.grade); if (!plain?.kinds) return; // the versions arrive with the price
   const marked = plain.kinds.map((k, i) => ({ k, i })).filter(x => x.k.stamp); if (!marked.length || !m || m.bare || m.year < 2020 || (l.entry && (plain.grade || plain.own || plain.kind))) { l.stamp = 0; return; }
@@ -211,7 +223,7 @@ async function checkStamp(id, at) {
     keep(e); drawTray(); toast(e, `${e.name}, ${pick.k.label.split(', ').pop()}  ${plainMoney(each(e))}`, 'Not stamped', () => { e.kind = 0; delete e.mark; keep(e); drawTray(); });
   } catch { l.stamp -= 3; } finally { l.marking = false; }
 }
-const spell = s => Num.bare(s) ? Num.cards(s).map(c => c.bare ? `${c.code} EN ${s}` : c.num).join('\n') : s; // a number as the slow reader expects it
+const spell = s => Num.bare(s) ? Num.cards(s).map(c => c.bare ? `${c.code} EN ${s}` : c.sid === 'cel25' ? fullNo(c) : c.num).join('\n') : s; // a number as the slow reader expects it
 /* The slow reader's verdict on the whole card. */
 async function study(id, at, face) {
   busyRead = true; const mine = epoch; let m, kept = false; call('hold', { id }).catch(() => {});
@@ -219,6 +231,8 @@ async function study(id, at, face) {
     const lead = Num.lead([...seen].map(([s, e]) => [s, e.sum]), tried); m = await look(id, at, mine, turn++, lead && seen.get(lead).sum > .6 ? spell(lead) : ''); if (mine !== epoch || open() || !live) return; looks++;
     if (m.named && !m.sure) { if (likeness.key !== m.list[0].key) { likeness = new Map(); likeness.key = m.list[0].key; } priceSoon(m.list[0].id).catch(() => {}); await compareArt(m, likeness, mine).catch(() => {}); if (mine !== epoch || open() || !live) return; }
     latest?.free(); latest = m; kept = true; if (m.slab && !(slab?.sure && !m.slab.sure)) slab = m.slab;
+    const kin = m.named ? Match.family(m.list[0]) : [], only = kin.length > 1 && (m.sure || (lead && Num.cards(lead).includes(m.list[0])) || Match.twins(m.list[0]).every(c => kin.includes(c)));
+    if (only) { const c = await settle(id, at, kin); if (mine !== epoch || open() || !live) return; if (c) { m.list = [c, ...m.list.filter(x => x !== c)]; m.sure = true; } else { m.sure = false; if (unsettled > 3 && asked !== kin[0].key) return askWhich(kin); } }
     if (m.japan) return hint('Japanese card. This app only has English cards so far');
     if (m.sure) {
       const c = m.list[0]; if ((m.maybe || slab) && !slab?.sure && ++slabLooks < 4) return hint(`${c.name}. Reading the grade…`); // a slab whose label isn't clear yet
@@ -248,7 +262,7 @@ const same2 = (c, g) => last && !last.away && (last.key === keyOf({ id: c.id, gr
     if (quick) {
       const best = await glimpse(id, at), mine = epoch; if (!live || open()) continue;
       if (best && (!proof || proof.done || proof.s !== best.s) && !(best.sum < tried.get(best.s) + .5) && !(proof?.card && proof.s === best.s)) {
-        const p = proof = { s: best.s, sum: best.sum, done: false }; prove(best, face, mine, busyRead ? null : call('bar', { id, at: at.at }).catch(() => null)).then(x => { p.done = true; if (mine === epoch) { if (!x?.card) tried.set(p.s, p.sum); if (proof === p) p.card = x?.card || null; } }).catch(() => { p.done = true; if (mine === epoch) tried.set(p.s, p.sum); });
+        const p = proof = { s: best.s, sum: best.sum, done: false }; (call('hold', { id }).catch(() => {}), prove(best, face, mine, busyRead ? null : call('bar', { id, at: at.at }).catch(() => null), id, at).finally(() => call('loose', { id }).catch(() => {}))).then(x => { p.done = true; if (mine === epoch) { if (!x?.card) tried.set(p.s, p.sum - (unsettled ? .3 : 0)); if (proof === p) p.card = x?.card || null; } }).catch(() => { p.done = true; if (mine === epoch) tried.set(p.s, p.sum); });
         await Promise.race([wait(120), (async () => { while (!p.done && mine === epoch) await wait(15); })()]);
       }
       // Read clearly in two frames, and only one card has that number: no need to wait for the picture. It is checked right after, and the card taken back if it doesn't match.
@@ -256,6 +270,7 @@ const same2 = (c, g) => last && !last.away && (last.key === keyOf({ id: c.id, gr
       if (only && last?.any !== only.key && !(refused.get(only.id) > performance.now() - 6000)) { land(only, null, face, id, at); recheck(last.entry, only, face).catch(() => {}); continue; }
       if (mine === epoch && proof?.card) { const c = proof.card; if (same2(c, null)) { last.face = face; last.off = 0; unread(); } else land(c, null, face, id, at); continue; }
       if (mine !== epoch) continue;
+      if (best && unsettled > 5 && Match.family(Num.cards(best.s)[0]).length > 1) { const kin = Match.family(Num.cards(best.s)[0]); if (asked !== kin[0].key) { askWhich(kin); continue; } }
     }
     if (!busyRead && !moved && (!quick || glimpses > 4)) study(id, at, face);
     await wait(quick ? 16 : 60);
@@ -277,11 +292,12 @@ async function readPhoto(img) {
       const side = Math.max(W, H) * part, n = Math.min(2400, Math.round(side)), c = canvas(n, n), x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#777'; x.fillRect(0, 0, n, n); const k = n / side; x.drawImage(img, (n - W * k) / 2, (n - H * k) / 2, W * k, H * k);
       const id = ++frameNo, f = await call('see', eye ? { id, n, any: true, pixels: x.getImageData(0, 0, n, n).data } : { id, n, any: true, pic: c }), at = f.at; if (!f.face) continue; await call('hold', { id });
       const near = quick ? (await call('glimpse', { id, tries: VIEWS.map((v, j) => [j, at.at, v]) }).catch(() => [])).flatMap(x => x[1]) : [], lead = spell(Num.lead(near) || '');
-      const same = new Map(); for (let i = 0; i < 5; i++) { const now = await look(id, at, key, i, lead); tries++; if (now.named && !now.sure) await compareArt(now, same, key, true).catch(() => {}); if (now.named || !m?.named) m = now; if (now.sure) break; }
+      const same = new Map(); for (let i = 0; i < 5; i++) { const now = Object.assign(await look(id, at, key, i, lead), { id, at }); tries++; if (now.named && !now.sure) await compareArt(now, same, key, true).catch(() => {}); if (now.named || !m?.named) m = now; if (now.sure) break; }
       if (m?.named) break; call('forget', { key }); letGo(id);
     }
   } catch { return findView('Couldn’t read that photo', 'Search for the card instead.'); }
   if ($('find').hidden) return; const g = m?.slab ? { by: m.slab.by, score: m.slab.sure ? m.slab.score : '', cert: m.slab.cert } : null;
+  const kin = m?.named ? Match.family(m.list[0]) : []; if (kin.length > 1) { const c = await settle(m.id, m.at, kin); if (c) { m.list = [c, ...m.list.filter(x => x !== c)]; m.sure = true; } else { m.sure = false; m.list = [...kin, ...m.list.filter(x => !kin.includes(x))]; } }
   if (m?.sure) { guesses = m.list; m.photo().then(p => { if (p) keepShot(m.list[0].id, p); m.free(); }); return pick(m.list[0], g); }
   if (m?.named) { m.photo().then(p => { if (p) for (const c of m.list) keepShot(c.id, p); m.free(); }); return choose(m.list.filter(c => c.key === m.list[0].key), c => pick(c, g)); }
   findView('Couldn’t read that card', 'Try a photo with the whole card showing and less glare, or search for it.');
@@ -318,7 +334,7 @@ const money = (v, unit) => { const [a, c] = conv(v, unit); return a.toLocaleStri
 
 /* ---------- the card's own colour ---------- */
 // The number as printed: 017/086 on newer cards, 4/102 on older ones.
-const fullNo = c => c.num + (c.total && /^\d/.test(c.num) ? '/' + String(c.total).padStart(/^0/.test(c.num) || c.num.length === 3 ? 3 : 0, '0') : '');
+const fullNo = c => Match.get(c.id)?.as || c.num + (c.total && /^\d/.test(c.num) ? '/' + String(c.total).padStart(/^0/.test(c.num) || c.num.length === 3 ? 3 : 0, '0') : '');
 
 /* ---------- result ---------- */
 let from = null; // where the card was opened from: 'tray', 'trade', 'list', or null for a search or photo

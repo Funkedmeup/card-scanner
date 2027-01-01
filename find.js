@@ -121,6 +121,25 @@ const Find = (() => {
     const all = v.slice(0, 90).sort((a, b) => a - b), mid = all[45], bad = all.filter(x => x < .55).length; let low = 2, place = null; for (let y = 3; y < 9; y++) for (let x = 0; x < 8; x++) { const i = y * 9 + x, p = (v[i] + v[i + 1] + v[i + 9] + v[i + 10]) / 4; if (p < low) { low = p; place = [x, y]; } }
     return { mid, low, bad, place, sure: mid > .7 && low < .36 && bad < 17, yes: mid > .7 && low < .44 && bad < 20, no: mid > .7 && low > .55 };
   }
-  return { TW, TH, stamp, RW, RH, SW, SH, fit, alike, view, busy, N, corners, flatten, even, ink, part, head, words, foot };
+  /* Two or more pictures of nearly the same card, such as an original and its reprint with a logo on it. Which one is the scan?
+     refs: [{px: RGBA TW x TH, small}, ...]. Only the places where the pictures differ from each other count. Returns {best, lead, n}:
+     the picture that fits better there than every other one, by how much at least, and in how many places they differ. */
+  function tell(refs, src, q0) {
+    const sh = view(src, q0).shot, { t: [sx, sy, dx, dy, kx, ky] } = refs.map(r => fit(r.small, sh)).sort((a, b) => b.v - a.v)[0], q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => { const X = (u - .5) * sx + (v - .5) * kx + .5 + dx, Y = (v - .5) * sy + (u - .5) * ky + .5 + dy; return part(q0, X, Y, X, Y)[0]; });
+    const W = Math.round(TW * 1.2), H = Math.round(TH * 1.2), scan = flatten(src, part(q, -TM, -TM, 1 + TM, 1 + TM), W, H, new Uint8ClampedArray(W * H * 4)), ox = Math.round(TM * TW), oy = Math.round(TM * TH), w = 16, h = 16, n = w * h;
+    // how alike a patch of picture a is to the best place near it in picture b, in colour
+    const near = (a, x, y, b, bw, bh, X0, Y0, R) => {
+      const m = [0, 0, 0]; let r = 0; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = ((y + j) * TW + x + i) * 4; for (let c = 0; c < 3; c++) { m[c] += a[k + c]; r += a[k + c] ** 2; } } const sd = Math.sqrt(Math.max(3 * n * 20, r - (m[0] ** 2 + m[1] ** 2 + m[2] ** 2) / n));
+      const at = (dx, dy) => { const X = X0 + dx, Y = Y0 + dy; if (X < 0 || Y < 0 || X + w > bw || Y + h > bh) return -1; let s0 = 0, s1 = 0, s2 = 0, q = 0, p = 0; for (let j = 0; j < h; j++) { let k = ((Y + j) * bw + X) * 4, l = ((y + j) * TW + x) * 4; for (let i = 0; i < w; i++, k += 4, l += 4) { const u = b[k], v = b[k + 1], z = b[k + 2]; s0 += u; s1 += v; s2 += z; q += u * u + v * v + z * z; p += u * a[l] + v * a[l + 1] + z * a[l + 2]; } } return (p - (s0 * m[0] + s1 * m[1] + s2 * m[2]) / n) / (sd * Math.sqrt(Math.max(3 * n * 20, q - (s0 * s0 + s1 * s1 + s2 * s2) / n))); };
+      let best = -1, bx = 0, by = 0; for (let dy = -R; dy <= R; dy += 2) for (let dx = -R; dx <= R; dx += 2) { const c = at(dx, dy); if (c > best) { best = c; bx = dx; by = dy; } } for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) best = Math.max(best, at(bx + dx, by + dy)); return best;
+    };
+    const memo = new Map(), fits = (i, x, y) => { const k = i * 1e6 + y * 1000 + x; if (!memo.has(k)) memo.set(k, near(refs[i].px, x, y, scan, W, H, x + ox, y + oy, 6)); return memo.get(k); }, low = refs.map(() => 9); let places = 99;
+    for (let i = 0; i < refs.length; i++) for (let j = i + 1; j < refs.length; j++) {
+      const l = []; for (let y = Math.round(TH * .1); y + h < TH * .9; y += 7) for (let x = 7; x + w < TW - 6; x += 7) { const d = Math.min(near(refs[i].px, x, y, refs[j].px, TW, TH, x, y, 4), near(refs[j].px, x, y, refs[i].px, TW, TH, x, y, 4)); if (d < .9) l.push([d, x, y]); }
+      l.sort((a, b) => a[0] - b[0]); l.length = Math.min(l.length, 24); places = Math.min(places, l.length); let s = 0, c = 0, m = 0; for (const [d, x, y] of l) { const a = fits(i, x, y), b = fits(j, x, y); if (Math.max(a, b) < .45) continue; s += a - b; c += 1 - d; m++; } const v = m > 1 ? s / c : 0; low[i] = Math.min(low[i], v); low[j] = Math.min(low[j], -v);
+    }
+    const best = low.indexOf(Math.max(...low)); return { best, lead: low[best], n: places };
+  }
+  return { tell, TW, TH, stamp, RW, RH, SW, SH, fit, alike, view, busy, N, corners, flatten, even, ink, part, head, words, foot };
 })();
 if (typeof module !== 'undefined') module.exports = Find;

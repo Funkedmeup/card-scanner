@@ -6,6 +6,8 @@
 //             t = per text group [hp, small print, artist, attacks and abilities, name], each a list of gaps between word numbers
 const Match = (() => {
   let ids = new Map();
+  // The anniversary reprints keep the number of the card they copy, 4/102, whatever their place in the set. Only the Pikachu logo with 25 or 30 on the picture sets them apart.
+  const AS = { cel25cc: '2/102 4/102 15/102 73/102 8/82 15/82 15/132 24 20/111 66/64 9/95 86/109 88/92 93/101 17/17 15/106 109/111 145/147 107/123 113/114 114/114 54/99 97/146 76/108 60/145'.split(' '), '30th-c': '4/102 5/109 11/113 11/101 18/132 19/109 25/111 33/181 41/122 43/146 47/127 050/185 57/111 58/102 69/132 85/124 89/149 94/102 99/102 100/102 101/101 106/106 106/160 106/105 108/115 114/264 123/172 138/202 149/147 203/193'.split(' ') };
   const WEIGHT = [1, 1.3, 2, 2.6]; // small print, artist, attacks and abilities, name
   let cards = [], vocab = new Map(), idf = [], byLen = [], post = [], total = [], hps = [], groupCards = [], seen = new Map(), byKey = new Map();
   const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']s?\b/g, ' ');
@@ -15,7 +17,7 @@ const Match = (() => {
 
   function load(sets, text, light) { // light: names and numbers only, for the page itself; the background reader holds the rest
     const from = cards.length;
-    for (const [sid, set, tot, year, code, list, series] of sets) { const bare = year >= 2023 && /promos?$/i.test(set); for (const [num, name] of list) cards.push({ id: sid + '-' + num, sid, set, total: bare ? 0 : tot, year, code, num, name, series, key: plain(name), ...(bare && { bare }) }); } // bare: printed with the set code and number only, MEP EN 091
+    for (const [sid, set, tot, year, code, list, series] of sets) { const bare = year >= 2023 && /promos?$/i.test(set); for (const [num, name] of list) cards.push({ id: sid + '-' + num, sid, set, total: bare ? 0 : tot, year, code, num, name, series, key: plain(name), ...(bare && { bare }), ...(AS[sid]?.[num.replace(/\D/g, '') - 1] && { as: AS[sid][num.replace(/\D/g, '') - 1] }) }); } // bare: printed with the set code and number only, MEP EN 091
     for (let i = from; i < cards.length; i++) { const c = cards[i]; byKey.has(c.key) ? byKey.get(c.key).push(c) : byKey.set(c.key, [c]); }
     if (light) return; if (!text) { for (let i = from; i < cards.length; i++) { const g = total.length; total.push(0); hps.push(0); groupCards.push([cards[i]]); cards[i].g = g; for (const w of new Set(words(cards[i].name))) link(w, g, 3); } return; } // sets newer than the text file: name only
     text.v.split(' ').forEach((w, i) => { vocab.set(w, i); idf[i] = Math.log(text.g.length / text.df[i]); post[i] = []; (byLen[w.length] ??= []).push(w); });
@@ -94,11 +96,12 @@ const Match = (() => {
   // How well a grading label ("2021 POKEMON SWSH / LEAFEON VMAX / EVOLVING SKIES / #205") fits this card.
   function labelled(c, t) {
     const no = [...t.toUpperCase().matchAll(/#\s*([A-Z]{0,5}\d{1,3})(?!\d)/g)].map(m => n0(m[1])), w = words(t), sw = words(c.set).filter(x => x.length > 3), hit = sw.filter(x => w.some(y => dist(x, y, 1) <= 1)).length, year = +(t.match(/\b(199\d|20[0-3]\d)\b/)?.[1] || 0);
-    const inSet = sw.length && hit / sw.length >= .6 ? 5 : 0, when = year && c.year ? (Math.abs(year - c.year) <= 1 ? 2 : -4) : 0; return (no.includes(n0(c.num)) ? 7 : 0) + inSet + when;
+    const inSet = sw.length && hit / sw.length >= .6 ? 5 : 0, when = year && c.year ? (Math.abs(year - c.year) <= 1 ? 2 : -4) : 0; return (no.includes(n0((c.as || c.num).split('/')[0])) ? 7 : 0) + inSet + when;
   }
   // How well this one card's printed number shows up in what was read.
   const cache = new Map();
   function number(c, flat, upper) {
+    if (c.as) { const [num, total] = c.as.split('/'); c = { num, total: +total || 0, year: 0 }; }
     let s = 0; if (c.code && new RegExp(`(^|[^A-Z])${c.code.replace(/\W/g, '.')}(EN|[^A-Z]|$)`).test(upper)) s += 4;
     if (/^[A-Z]+\d/i.test(c.num)) return s + (upper.replace(/\s/g, '').includes(c.num.toUpperCase()) ? 14 : 0);
     if (c.bare && new RegExp(`(^|[^A-Z])${c.code}[^A-Z0-9]*(E[NM])?[^A-Z0-9]*${c.num}(?!\\d)`).test(upper)) return s + 14;
@@ -114,6 +117,7 @@ const Match = (() => {
   }
   /* How many digits of the printed number are wrong at the best place in what was read, or 9 when nothing fits. A slash read as a digit counts as one wrong. */
   function miss(c, flat) {
+    if (c.as) { const [num, total] = c.as.split('/'); c = { num, total: +total || 0, year: c.year }; }
     if (!c.total || !/^\d+$/.test(c.num)) return 9; const f = n0(c.num).padStart(3, '0') + '/' + String(c.total).padStart(3, '0'), old = c.year < 2023 ? n0(c.num) + '/' + c.total : f; let best = 9;
     for (const t of new Set([f, old])) { const k = t.indexOf('/'); if (t.length < 6) continue; for (let i = k; i < flat.length; i++) { let d = flat[i] === '/' ? 0 : /[0-9)]/.test(flat[i]) ? 1 : 9; for (let j = 0; j < t.length && d < best; j++) if (j !== k && flat[i - k + j] !== t[j]) d++; if (d < best) best = d; } } return best;
   }
@@ -127,7 +131,13 @@ const Match = (() => {
     return cards.filter(c => (!name || c.key.includes(name) || plain(c.set).includes(name)) && (!n || n0(c.num) === n0(n)) && (!t || c.total === +t))
       .sort((a, b) => (b.key.startsWith(name) - a.key.startsWith(name)) || a.key.length - b.key.length || b.year - a.year).slice(0, 60);
   }
+  /* The original and its anniversary reprints: every card with the same name and printed number. Just the card itself for nearly all cards. */
+  const printed = c => c.as ? c.as.replace(/^0+/, '') : n0(c.num) + (c.sid === 'basep' ? '' : '/' + c.total); let groups = null, groupsFor = 0;
+  function family(c) {
+    if (groupsFor !== cards.length) { groups = new Map(); groupsFor = cards.length; for (const x of cards) if (x.as) { const k = printed(x) + x.key.slice(0, 4); groups.has(k) ? groups.get(k).push(x) : groups.set(k, [x]); } for (const x of cards) if (!x.as) groups.get(printed(x) + x.key.slice(0, 4))?.unshift(x); }
+    return groups.get(printed(c) + c.key.slice(0, 4)) || [c];
+  }
   const twins = c => cards.filter(x => x.key === c.key && x !== c).sort((a, b) => (b.g === c.g) - (a.g === c.g) || (b.sid === c.sid) - (a.sid === c.sid) || b.year - a.year);
-  return { load, tracker, search, twins, get: id => { if (ids.size !== cards.length) ids = new Map(cards.map(c => [c.id, c])); return ids.get(id); }, NONE, plain, nameIn, all: () => cards, near: c => [c, ...twins(c)].slice(0, 30), sets: () => new Set(cards.map(c => c.sid)) };
+  return { family, load, tracker, search, twins, get: id => { if (ids.size !== cards.length) ids = new Map(cards.map(c => [c.id, c])); return ids.get(id); }, NONE, plain, nameIn, all: () => cards, near: c => [c, ...twins(c)].slice(0, 30), sets: () => new Set(cards.map(c => c.sid)) };
 })();
 if (typeof module !== 'undefined') module.exports = Match;

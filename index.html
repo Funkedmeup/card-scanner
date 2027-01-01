@@ -14,14 +14,14 @@
   <p id="hint" role="status"></p>
   <img id="brandMark" src="logo.svg" alt="Frostyy"><div id="toast" role="status" hidden><span id="toastText"></span><button id="toastDo"></button></div>
   <div class="foot"><button id="match" hidden></button>
-  <section id="tray" aria-label="Scanned cards"><p id="trayNone"><span class="word" aria-hidden="true">FROST<b>YY</b></span>Scanned cards collect here</p><div id="trayBar" hidden><p><b id="traySum"></b><span id="trayCount"></span></p><button id="reset">Reset</button><button id="toTrade">Trade value</button></div><div id="strip" hidden></div></section><div class="nav"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button></div></div>
+  <section id="tray" aria-label="Scanned cards"><p id="trayNone"><span class="word" aria-hidden="true">FROST<b>YY</b></span>Scanned cards collect here</p><div id="trayBar" hidden><p><b id="traySum"></b><span id="trayCount"></span></p><button id="reset">Reset</button><button id="toTrade">Trade value</button></div><div id="strip" hidden></div></section><div class="nav" id="nav1"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button><button class="toShows"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v9.500H4zM4 10l1.600-5.500h12.800L20 10M9 19.500v-5h6v5"/></svg>Shows</button></div><div id="foot2" hidden></div></div>
   <button id="many" aria-pressed="false" aria-label="Scan several cards at once"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="4" width="4.600" height="6.800" rx="1"/><rect x="9.700" y="4" width="4.600" height="6.800" rx="1"/><rect x="15.900" y="4" width="4.600" height="6.800" rx="1"/><rect x="3.500" y="13.200" width="4.600" height="6.800" rx="1"/><rect x="9.700" y="13.200" width="4.600" height="6.800" rx="1"/><rect x="15.900" y="13.200" width="4.600" height="6.800" rx="1"/></svg></button>
   <button id="torch" hidden aria-pressed="false" aria-label="Light"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 6 13.5h5L10.5 21 18 10h-5.200z"/></svg></button>
 </main>
 <main id="start" hidden>
   <div class="lockup"><img src="logo.svg" alt=""><p class="word" aria-label="Frostyy">FROST<b>YY</b></p></div>
   <div><h1>What’s this card worth?</h1><p id="startMsg">Opening your camera…</p></div>
-  <div class="go"><button class="big" id="open">Open camera</button><div class="nav"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button></div></div>
+  <div class="go"><button class="big" id="open">Open camera</button><div class="nav"><button class="toFind"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button><button class="pick"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>Photo</button><button class="toList"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="10" height="14" rx="2" transform="rotate(-9 9 13.5)"/><path d="m12.5 4 5.8 1.2a2 2 0 0 1 1.5 2.4l-2.2 9.8"/></svg>My cards</button><button class="toShows"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v9.500H4zM4 10l1.600-5.500h12.800L20 10M9 19.500v-5h6v5"/></svg>Shows</button></div></div>
 </main>
 <input type="file" id="file" accept="image/*" hidden>
 <div id="veil" hidden></div>
@@ -97,5 +97,45 @@
   <button id="wipe">Reset all</button><ul id="rows"></ul><div class="empty" id="none"><i></i><h3>No cards saved yet</h3><p class="soft">Scan some cards, tap Trade value, then save them all here.</p></div>
   <div class="dock two"><button class="main wide back">Back to scanning</button><button class="alt" id="all">Refresh prices</button><button class="alt" id="csv">Export list</button></div>
 </section>
-<script src="find.js"></script><script src="number.js"></script><script src="match.js"></script><script src="grade.js"></script><script src="ocr/tesseract.min.js" defer></script><script src="app.js" defer></script><script src="check.js" defer></script><script src="sell.js" defer></script><script src="tray.js" defer></script><script src="table.js" defer></script>
+<section class="sheet" id="shows" hidden aria-label="Shows">
+  <h2>Shows</h2><p class="huge" id="shTotal"></p><p class="soft" id="shSub"></p>
+  <ul id="shRows" class="list"></ul>
+  <div id="shAsk" class="panel ask" hidden><p id="shAskT"></p><div class="acts"><button class="main" id="shYes">Restore it</button><button class="alt" id="shNo">Keep what’s here</button></div></div>
+  <p class="soft gap" id="shBack" role="status"></p><div class="links"><button id="shSave">Save a backup</button><button id="shLoad">Restore a backup</button></div>
+  <div class="dock"><button class="main wide" id="shNew">Build a show</button></div>
+</section>
+<input type="file" id="shFile" accept=".json,application/json" hidden>
+<section class="sheet" id="showEdit" hidden aria-label="Show details">
+  <h2 id="seTitle"></h2>
+  <form id="seForm"><label class="fld">Name<input id="seName" maxlength="60" autocomplete="off" placeholder="Big Kahuna"></label>
+  <div class="trio"><label>Date<input id="seDate" type="date"></label><label>Starting cash<input id="seCash" inputmode="decimal" autocomplete="off" placeholder="0.00"></label></div>
+  <p class="soft gap bad" id="seErr" role="alert"></p><button type="button" id="seDel" hidden></button>
+  <div class="dock two"><button class="main wide" id="seGo"></button><button type="button" class="alt wide" id="seBack">Back</button></div></form>
+</section>
+<section class="sheet" id="showPage" hidden aria-label="Show">
+  <h2 id="spName"></h2><p class="soft" id="spDate"></p><p class="huge" id="spMade"></p><p class="soft" id="spMadeL"></p>
+  <div id="spNums" class="panel nums"></div><p class="soft gap" id="spNote" role="status"></p>
+  <div class="links"><button id="spEdit">Edit show</button><button id="spShare">Share summary</button><button id="spCsv">Export deals</button></div>
+  <ul id="spDeals" class="list"></ul>
+  <div class="dock two"><button class="main wide" id="spDeal"></button><button class="alt" id="spBinder"></button><button class="alt" id="spBack">All shows</button></div>
+</section>
+<section class="sheet" id="picker" hidden aria-label="Pick cards">
+  <h2 id="pkTitle"></h2><p class="soft" id="pkSum" role="status"></p>
+  <div class="links"><button id="pkAll">Bring all</button><button id="pkOff">Bring none</button></div>
+  <input id="pkQ" type="search" autocomplete="off" placeholder="Search by name or set" aria-label="Search your cards">
+  <p class="soft gap" id="pkNone"></p><ul id="pkRows"></ul>
+  <div class="dock two"><button class="main" id="pkDone">Done</button><button class="alt" id="pkScan"></button></div>
+</section>
+<section class="sheet" id="dealPage" hidden aria-label="Deal">
+  <h2>This deal</h2><p class="huge" id="dlUp"></p><p class="soft" id="dlHow" role="status"></p>
+  <p class="bad gap" id="dlNone" role="status" hidden></p>
+  <header class="sideh"><h3>My side</h3><b id="dlMineV"></b></header><ul id="dlMine" class="cardlines"></ul><div class="links"><button id="dlScanM">Scan</button><button id="dlPick">Pick from binder</button></div>
+  <header class="sideh"><h3>Their side</h3><b id="dlTheirsV"></b></header><ul id="dlTheirs" class="cardlines"></ul><div class="links"><button id="dlScanT">Scan</button><button id="dlFindT">Search</button></div>
+  <p class="gap" id="dlCredit"></p><div class="rates"><div id="dlRates" role="group" aria-label="Percent of market for their cards"></div><input id="dlPct" inputmode="decimal" autocomplete="off" placeholder="%" aria-label="Another percent"></div>
+  <div class="panel"><label class="fact"><span>Cash you add</span><input id="dlOut" inputmode="decimal" autocomplete="off" placeholder="0.00"></label><label class="fact"><span>Cash you get</span><input id="dlIn" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+    <div class="fact even" id="dlEven"><span id="dlEvenT"></span><button id="dlEvenB"></button></div><label class="fact"><span>Note</span><input id="dlNote" maxlength="80" autocomplete="off" placeholder="Optional"></label></div>
+  <button id="dlCancel">Cancel this deal</button>
+  <div class="dock"><button class="main wide" id="dlGo"></button></div>
+</section>
+<script src="find.js"></script><script src="number.js"></script><script src="match.js"></script><script src="grade.js"></script><script src="ocr/tesseract.min.js" defer></script><script src="app.js" defer></script><script src="check.js" defer></script><script src="sell.js" defer></script><script src="tray.js" defer></script><script src="table.js" defer></script><script src="shows.js" defer></script>
 </body></html>

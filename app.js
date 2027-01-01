@@ -6,7 +6,8 @@ const shots = new Map(); // photos from this session, by card id. Only the lates
 function keepShot(id, c) { shots.delete(id); shots.set(id, c); while (new Set(shots.values()).size > 8) { const [k, v] = shots.entries().next().value; shots.delete(k); if (![...shots.values()].includes(v)) v.width = 0; } }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const amount = v => { const t = String(v).replace(/[$\s]/g, ''); return t === '' ? null : /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? +t.replace(/,/g, '') : +t.replace(/,(\d{1,2})$/, '.$1'); };
-let card = null, saved = mem.get('cards', []), tray = mem.get('tray', []), guesses = []; for (const c of saved) c.uid ??= uid();
+let card = null, saved = mem.get('cards', []), pools = { tray: [], binder: [], mine: [], theirs: [], ...mem.get('pools', {}), tray: mem.get('tray', []) }, pool = pools[mem.get('pool')] ? mem.get('pool') : 'tray', tray = pools[pool], guesses = []; // pools: the everyday tray, and those of a card show (shows.js). tray is the one being filled
+for (const c of saved) c.uid ??= uid();
 
 /* ---------- card index ---------- */
 /* All work on camera pixels happens in eye.js, in the background, so the live picture never has to wait for it. */
@@ -42,10 +43,10 @@ async function get(u) {
 }
 
 /* ---------- views ---------- */
-const sheets = ['result', 'sell', 'check', 'find', 'list', 'trade'], open = () => sheets.some(s => !$(s).hidden);
+const sheets = ['result', 'sell', 'check', 'find', 'list', 'trade', 'shows', 'showEdit', 'showPage', 'picker', 'dealPage'], open = () => sheets.some(s => !$(s).hidden);
 function show(id) { for (const s of sheets) { $(s).hidden = s !== id; $(s).style.transform = ''; } $('veil').hidden = !id; if (id) $(id).scrollTop = 0; else { document.activeElement?.blur?.(); swap = null; fresh(); drawTray(); } }
 const hint = t => { if ($('hint').textContent !== t) $('hint').textContent = t; };
-const IDLE = 'Lay a card in the square', NEXT = 'Next card';
+const IDLE = 'Scan a card', NEXT = 'Next card';
 
 /* Every sheet closes by swiping down, tapping outside it, or the X. */
 $('veil').onclick = () => show(null);
@@ -60,7 +61,6 @@ for (const id of sheets) {
 
 /* ---------- camera ---------- */
 let wide = false; // scanning a whole table of cards at once: table.js
-const wantZoom = z => wide ? Math.max(1, z.min || 1) : Math.min(1.7, z.max); // one card: closer in, to stay in focus. A table: the full width
 async function startCam() {
   if (starting || live) return; starting = true;
   try {
@@ -68,7 +68,7 @@ async function startCam() {
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
     const t = stream.getVideoTracks()[0], can = t.getCapabilities?.() || {}; t.addEventListener('ended', stopCam);
     // Recent iPhones can't focus closer than about 20 cm. Zooming in lets the card fill the square from further back, where it is sharp.
-    if (can.zoom?.max > 1) await t.applyConstraints({ advanced: [{ zoom: wantZoom(can.zoom) }] }).catch(() => {});
+    if (can.zoom?.max > 1) await t.applyConstraints({ advanced: [{ zoom: Math.min(1.7, can.zoom.max) }] }).catch(() => {});
     $('video').srcObject = stream; await $('video').play().catch(() => {});
     $('torch').hidden = !can.torch; $('torch').setAttribute('aria-pressed', 'false'); live = true;
   failed = false; } catch (e) {
@@ -262,10 +262,11 @@ const same2 = (c, g) => last && !last.away && (last.key === keyOf({ id: c.id, gr
     if (!face) { still = null; if (++missing > 1 && last) last.away = true; if (missing > 4) { asked = ''; if (looks || glimpses) unread(); hint(last && tray.length ? NEXT : IDLE); } await wait(60); continue; }
     missing = 0; const spot = at.at.flat(), moved = !still || spot.some((v, i) => Math.abs(v - still[i]) > .06); still = spot;
     // The card just added is still lying there: rest until it moves away or another one covers it. A card swapped halfway through starts afresh.
-    if (old?.face) { if (v > .58) { old.off = 0; if (v > .7) old.face = face; if (old === last) { hint(NEXT); if (last.label > 0 && !moved && !last.reading) { call('hold', { id }).catch(() => {}); checkLabel(id, at).finally(() => letGo(id)); } if (last.stamp > 0 && !moved && !last.marking) { call('hold', { id }).catch(() => {}); checkStamp(id, at).finally(() => letGo(id)); } await wait(110); continue; } } else if (++old.off < 2) { await wait(20); continue; } else if (old !== last) unread(); }
+    if (old?.face) { if (v > .58) { old.off = 0; if (v > .7) old.face = face; if (old === last) { hint(NEXT); if (!last.probed && at.at[1][0] - at.at[0][0] < .5) { last.probed = true; if (await several(r)) continue; } if (last.label > 0 && !moved && !last.reading) { call('hold', { id }).catch(() => {}); checkLabel(id, at).finally(() => letGo(id)); } if (last.stamp > 0 && !moved && !last.marking) { call('hold', { id }).catch(() => {}); checkStamp(id, at).finally(() => letGo(id)); } await wait(110); continue; } } else if (++old.off < 2) { await wait(20); continue; } else if (old !== last) unread(); }
     if (!looks && !glimpses) { sight = { face, off: 0 }; hint('Reading…'); }
     if (quick) {
       const best = await glimpse(id, at), mine = epoch; if (!live || open()) continue;
+      if (glimpses > 3 && !proof?.card && mine === epoch && await several(r)) continue;
       if (best && (!proof || proof.done || proof.s !== best.s) && !(best.sum < tried.get(best.s) + .5) && !(proof?.card && proof.s === best.s)) {
         const p = proof = { s: best.s, sum: best.sum, done: false }; (call('hold', { id }).catch(() => {}), prove(best, face, mine, busyRead ? null : call('bar', { id, at: at.at }).catch(() => null), id, at).finally(() => { call('loose', { id }).catch(() => {}); })).then(x => { p.done = true; if (mine === epoch) { if (!x?.card) tried.set(p.s, p.sum - (unsettled ? .3 : 0)); if (proof === p) p.card = x?.card || null; } }).catch(() => { p.done = true; if (mine === epoch) tried.set(p.s, p.sum); });
         await Promise.race([wait(120), (async () => { while (!p.done && mine === epoch) await wait(15); })()]);
@@ -376,7 +377,7 @@ function draw(msg = '', wait = false) {
   $('links').replaceChildren(a('eBay sold', ebaySold(c)), a('TCGplayer', 'https://www.tcgplayer.com/search/pokemon/product?q=' + encodeURIComponent(c.name + ' ' + c.set)));
 }
 /* Saves any change to a card, whether it is in the tray, in My cards, or neither. */
-const keep = c => { if (tray.includes(c)) { mem.set('tray', tray); drawTray(); if (!$('trade').hidden) drawTrade(); } const i = saved.findIndex(x => x.uid === c.uid); if (i >= 0) { saved[i] = c; mem.set('cards', saved); } };
+const keep = c => { if (tray.includes(c) || Object.values(pools).some(p => p.includes(c))) { saveTray(); drawTray(); if (!$('trade').hidden) drawTrade(); } const i = saved.findIndex(x => x.uid === c.uid); if (i >= 0) { saved[i] = c; mem.set('cards', saved); } };
 $('next').onclick = () => { if (from === 'list') { rows(); show('list'); } else if (from === 'trade') { drawTrade(); show('trade'); } else show(null); }; $('refresh').onclick = price;
 $('toTray').onclick = () => { const c = card; show(null); add(c, c.grade, null, saved.some(x => x.uid === c.uid) ? { ...c, qty: 1, deal: undefined } : c); };
 $('drop').onclick = () => { const c = card; next(); drop(c); }; const next = () => $('next').onclick();
@@ -427,4 +428,7 @@ document.querySelectorAll('.back').forEach(b => b.onclick = () => show(null));
 $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const u = URL.createObjectURL(f), i = new Image(); i.onload = () => readPhoto(i).finally(() => URL.revokeObjectURL(u)); i.onerror = () => { URL.revokeObjectURL(u); show('find'); findView('Couldn’t open that photo', 'Try another photo, or search for the card.'); }; i.src = u; };
 base(); hint(IDLE); startCam(); getRates(); addEventListener('load', () => { drawTray(); catchUp(); }); addEventListener('online', () => catchUp());
 navigator.storage?.persist?.().catch(() => {});
+/* Picks up a new version by itself: looked for whenever the app comes back to the front. Cards, trays and deals are saved, so nothing is lost. */
+const VERSION = 'scanner-22';
+document.addEventListener('visibilitychange', async () => { if (document.hidden || open()) return; try { const v = (await (await fetch('sw.js', { cache: 'no-store' })).text()).match(/const V = '([^']+)'/)?.[1]; if (v && v !== VERSION && !open() && sessionStorage.getItem('updated') !== v) { sessionStorage.setItem('updated', v); saveTray(); location.reload(); } } catch {} });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

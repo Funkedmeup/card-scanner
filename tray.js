@@ -1,5 +1,5 @@
 // The tray under the camera: every card scanned lands here with its price. Trade value turns the tray into an offer.
-const saveTray = () => mem.set('tray', tray), many = () => tray.reduce((s, c) => s + (c.qty || 1), 0);
+const saveTray = () => { pools[pool] = tray; const { tray: main, ...rest } = pools; return mem.set('tray', main) && mem.set('pools', rest); }, many = () => tray.reduce((s, c) => s + (c.qty || 1), 0);
 const each = c => { const k = kindNow(c); return k ? conv(k.value, k.unit)[0] : null; }; // price of one, in the currency on screen
 const cards = n => `${n} ${n === 1 ? 'card' : 'cards'}`;
 
@@ -9,12 +9,12 @@ function add(c, grade, face, made) {
   if (had && made) { had.qty = (had.qty || 1) + 1; keep(had); return toast(had, `Now ${had.qty} of ${had.name}`, 'Undo', () => { had.qty--; keep(had); }); }
   if (had) { last.twin = c; navigator.vibrate?.(20); return toast(had, `${had.name} is already in the tray`, 'Add another', () => { had.qty = (had.qty || 1) + 1; keep(had); }); }
   const n = made || { id: c.id, name: c.name, set: c.set, num: c.num, total: c.total, kind: 0, ...(grade ? { grade } : {}) }; n.uid = uid(); n.qty = made?.qty || 1;
-  last.entry = n; tray.unshift(n); saveTray(); drawTray(true); navigator.vibrate?.(40); toast(n, '', 'Undo', () => { tray = tray.filter(x => x !== n); saveTray(); drawTray(); if (last?.key === key) last.away = true; }); fill(n);
+  last.entry = n; adopt(n); tray.unshift(n); saveTray(); drawTray(true); navigator.vibrate?.(40); toast(n, '', 'Undo', () => { tray = tray.filter(x => x !== n); saveTray(); drawTray(); if (last?.key === key) last.away = true; }); fill(n);
 }
-async function fill(c) { c.busy = true; drawTray(); getRates(); try { await priceInto(c); } catch {} delete c.busy; if (tray.includes(c)) saveTray(); drawTray(); if (told?.c === c) toastText(); if (!$('trade').hidden) drawTrade(); }
+async function fill(c) { c.busy = true; drawTray(); getRates(); try { await priceInto(c); } catch {} delete c.busy; saveTray(); drawTray(); if (told?.c === c) toastText(); if (!$('trade').hidden) drawTrade(); }
 let catching = false;
 async function catchUp() { if (catching) return; catching = true; for (const c of [...tray]) if (tray.includes(c) && (!c.got || Date.now() - c.got > 432e5)) await fill(c); catching = false; } // prices missed while offline, or half a day old
-function undoable(text, act) { const was = JSON.stringify([tray, saved]); act(); saveTray(); mem.set('cards', saved); drawTray(); toast(null, text, 'Undo', () => { [tray, saved] = JSON.parse(was); saveTray(); mem.set('cards', saved); drawTray(); }, 8000); }
+function undoable(text, act) { pools[pool] = tray; const was = JSON.stringify([pools, saved]); act(); saveTray(); mem.set('cards', saved); drawTray(); toast(null, text, 'Undo', () => { let p; [p, saved] = JSON.parse(was); Object.assign(pools, p); tray = pools[pool]; saveTray(); mem.set('cards', saved); drawTray(); }, 8000); }
 function drop(c) { undoable(`${c.name} removed`, () => { tray = tray.filter(x => x !== c); }); if (!$('trade').hidden) drawTrade(); }
 
 let told = null, toastT;
@@ -24,6 +24,7 @@ function toast(c, text, act, run, ms = 5000) { told = { c, text }; toastText(); 
 const thumbs = new Map(); // the tray's picture elements, kept between redraws so they don't blink
 function thumb(c) { const k = c.uid + c.id + (c.image || ''); let i = thumbs.get(k); if (!i) { i = pic(c); i.loading = 'eager'; thumbs.set(k, i); } return i; }
 function drawTray(fresh) {
+  if (pool !== 'tray') drawPool(); if (!$('dealPage').hidden && !/INPUT|SELECT/.test(document.activeElement?.tagName)) drawDealPage(); // prices that arrive while a deal is open
   const n = many(), sum = tray.reduce((s, c) => s + (each(c) || 0) * (c.qty || 1), 0); $('trayNone').hidden = n > 0; $('trayBar').hidden = $('strip').hidden = !n; if (!n) { thumbs.clear(); return; }
   $('trayCount').textContent = cards(n); $('traySum').textContent = plainMoney(sum);
   $('strip').replaceChildren(...tray.map((c, i) => {

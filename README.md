@@ -21,6 +21,8 @@ Open it at https://funkedmeup.github.io/card-scanner/
 
 **Trade value** totals the tray at 70%, 75% (Dave's Price), 80% and 90% of market, or any other percent, and can save the cards with what you paid.
 
+**Shows** keep track of a day at a card show. Build a show with a name, date and starting cash, then fill its binder from My cards or by scanning. Each deal has my side, their side and any cash. Made = market value received + cash in − market value given − cash out, with prices fixed at the time of the deal. Logging it takes my cards out of My cards and the binder and puts theirs in, with what they cost. Any deal can be undone. Shows, deals and cards stay on the phone; **Save a backup** writes them to a file, which **Restore a backup** reads. The PokeInvest key is never in the file.
+
 **Make a listing** fills in a title, description, price and photo to share. It doesn't post anywhere by itself.
 
 **Price check** compares sites and makes a picture to share. TCGplayer and Cardmarket fill in by themselves. eBay, Collectr and PriceCharting prices are typed in after opening the site, and are labelled as entered by hand.

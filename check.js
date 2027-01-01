@@ -23,7 +23,7 @@ const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 /* One entry per site: amount is in the currency on screen. */
 function gather(c) {
   const out = [], k = c.grade ? null : c.kinds?.[c.kind], gp = c.grade && kindNow({ ...c, own: null }), show = (v, u) => conv(v, u)[0];
-  if (k && k.from === 'TCGplayer') out.push({ id: 'tcg', name: 'TCGplayer', amount: show(k.value, k.unit), text: money(k.value, k.unit), detail: [k.exact ? 'Market price' : 'Middle listing', k.low && 'lowest listing ' + money(k.low, k.unit), k.at && 'updated ' + short(new Date(k.at))].filter(Boolean).join(', '), auto: true });
+  if (k && k.from === 'TCGplayer') out.push({ id: 'tcg', name: 'TCGplayer', amount: show(k.value, k.unit), text: money(k.value, k.unit), detail: [(k.exact ? 'Market price' : 'Middle listing') + (condTag(c) ? ' for near mint' : ''), k.low && 'lowest listing ' + money(k.low, k.unit), k.at && 'updated ' + short(new Date(k.at))].filter(Boolean).join(', '), auto: true });
   if (gp) out.push({ id: 'pi', name: 'PokeInvest', amount: show(gp.value, gp.unit), text: money(gp.value, gp.unit), detail: gp.detail, auto: true });
   // Cardmarket has two price columns: the plain card, and its foil or reverse version.
   const label = k?.label || '', plainToo = c.kinds?.some(x => x.label === 'Normal'), special = /,|other|1st|unlimited/i.test(label);

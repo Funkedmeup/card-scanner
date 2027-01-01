@@ -1,0 +1,1 @@
+{ "name": "frostyy-prices", "private": true, "type": "module", "scripts": { "deploy": "wrangler deploy" }, "devDependencies": { "wrangler": "^4.0.0" }, "cloudflare": { "bindings": { "PI_KEY": { "description": "Your free key from pokeinvest.io/data-api/free" }, "CACHE": { "description": "Remembers prices for a day" } } } }

@@ -9,14 +9,12 @@ function dealOf(c) {
 const signed = n => (n < 0 ? '−' : '+') + plainMoney(Math.abs(n));
 function drawDeal(typing) {
   const c = card, d = dealOf(c), put = (i, v) => { if ($(i) !== typing) $(i).value = v; };
-  $('cond').value = c.deal?.cond || 'Near mint'; put('paid', d.paid == null ? '' : d.paid.toFixed(2)); put('fee', fees.pct ?? ''); const s = fees.ship == null ? null : conv(fees.ship, fees.cur)[0]; put('ship', s == null ? '' : s.toFixed(2));
+  put('paid', d.paid == null ? '' : d.paid.toFixed(2)); put('fee', fees.pct ?? ''); const s = fees.ship == null ? null : conv(fees.ship, fees.cur)[0]; put('ship', s == null ? '' : s.toFixed(2));
   const p = $('profit'); p.className = d.net == null ? 'none' : d.net < 0 ? 'down' : 'up'; p.textContent = d.net == null ? 'Enter what you paid' : signed(d.net);
-  if (!c.grade && c.deal?.cond && c.deal.cond !== 'Near mint' && d.market) { p.className = d.net < 0 ? 'down' : ''; p.textContent = d.net == null ? p.textContent : signed(d.net) + ' at most'; }
   $('costs').querySelector('summary').textContent = d.cost ? `Selling costs, ${plainMoney(d.cost)}` : 'Selling costs';
 }
 const valid = v => v != null && v >= 0 && v < 1e7;
 const code1 = () => conv(1, 'USD')[1];
-$('cond').onchange = () => { card.deal = { ...card.deal, cond: $('cond').value }; keep(card); drawDeal(); };
 $('paid').oninput = () => { const v = amount($('paid').value); card.deal = { ...card.deal, paid: valid(v) ? v : null, cur: code1() }; keep(card); drawDeal($('paid')); };
 $('fee').oninput = () => { const v = amount($('fee').value); fees.pct = v != null && v >= 0 && v <= 100 ? v : null; mem.set('fees', fees); drawDeal($('fee')); };
 $('ship').oninput = () => { const v = amount($('ship').value); fees.ship = valid(v) ? v : null; fees.cur = code1(); mem.set('fees', fees); drawDeal($('ship')); };
@@ -26,10 +24,10 @@ let pics = [], touched = false;
 const cardNo = c => fullNo(c);
 const kindOf = c => { const l = c.kinds?.[c.kind]?.label || ''; return l === 'Normal' ? '' : l; };
 function describe() {
-  const c = card; return [`${c.name} ${cardNo(c)} from ${c.set}${kindOf(c) ? `, ${kindOf(c).toLowerCase()}` : ''}.`, `${c.grade ? `Graded ${Grade.name(c.grade)}${c.grade.cert ? `, certificate ${c.grade.cert}` : ''}` : `Condition: ${c.deal?.cond || 'Near mint'}, ungraded`}. Please look at the photos before buying.`, `${$('slShip').value}.`].join('\n');
+  const c = card; return [`${c.name} ${cardNo(c)} from ${c.set}${kindOf(c) ? `, ${kindOf(c).toLowerCase()}` : ''}.`, `${c.grade ? `Graded ${Grade.name(c.grade)}${c.grade.cert ? `, certificate ${c.grade.cert}` : ''}` : `Condition: ${condName(condOf(c))}, ungraded`}. Please look at the photos before buying.`, `${$('slShip').value}.`].join('\n');
 }
 $('list1').onclick = () => {
-  const c = card, k = kindNow(c); const parts = ['Pokémon', c.name, cardNo(c), c.set, kindOf(c), c.grade ? Grade.name(c.grade) : c.deal?.cond || 'Near mint']; while (parts.filter(Boolean).join(' ').length > 80 && parts.length > 3) parts.splice(parts.length > 4 ? 3 : parts.length - 1, 1);
+  const c = card, k = kindNow(c); const parts = ['Pokémon', c.name, cardNo(c), c.set, kindOf(c), c.grade ? Grade.name(c.grade) : condName(condOf(c))]; while (parts.filter(Boolean).join(' ').length > 80 && parts.length > 3) parts.splice(parts.length > 4 ? 3 : parts.length - 1, 1);
   $('slTitle').value = parts.filter(Boolean).join(' ').slice(0, 80); touched = false; $('slText').value = describe(); $('slPrice').value = k ? conv(k.value, k.unit)[0].toFixed(2) : ''; $('slMsg').textContent = '';
   pics = []; const s = shots.get(c.id); show('sell'); count(); drawPics(); if (s) s.toBlob(b => { if (b && card === c) { pics.unshift(new File([b], 'card.jpg', { type: 'image/jpeg' })); drawPics(); } }, 'image/jpeg', .92);
 };

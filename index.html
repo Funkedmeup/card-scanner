@@ -30,20 +30,30 @@
   <div class="wait" id="wait" hidden></div>
   <div id="why" hidden><p id="whyText" role="status"></p><button class="main wide" id="whyDo">Turn on graded prices</button><a id="whyEbay" class="alt" target="_blank" rel="noopener">See what it sold for on eBay</a></div>
   <p id="which" hidden>Which finish is yours?</p><div id="kinds" role="group" aria-label="Finish"></div>
+  <div id="condBox"><p class="condT"><b>Condition</b> <span id="condName"></span></p><div id="conds" role="group" aria-label="Condition"></div><p class="soft" id="condReal" hidden></p></div>
   <div class="tiles"><button id="save" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.500-4.700-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.300 12 20 12 20z"/></svg><span>Save</span></button><button id="drop" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10.200 10.800v5M13.800 10.800v5"/></svg><span>Remove</span></button><button id="compare"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Compare</span></button><button id="list1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 12.200V5.500a2 2 0 0 1 2-2h6.700L20.500 12l-8.300 8.300z"/><circle cx="8.300" cy="8.300" r="1.200"/></svg><span>Sell</span></button><button id="refresh"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.500A8 8 0 1 0 18 17.300M20 5.500v6h-6"/></svg><span>Refresh</span></button></div>
+  <details id="histBox" class="panel"><summary><span>Price graph</span></summary>
+    <p class="soft" id="histMsg" role="status"></p><button class="alt" id="histKey" hidden>Add my key</button>
+    <div id="histIn" hidden><p id="histNow"></p><p id="histUp"></p><svg id="histSvg" viewBox="0 0 340 150" preserveAspectRatio="none" role="img"><line id="histRule" y1="0" y2="150" visibility="hidden"/><path id="histLine"/><circle id="histDot" r="5" visibility="hidden"/></svg>
+      <div class="ends"><span id="histFrom"></span><span>Today</span></div><div class="ends"><span id="histLo"></span><span id="histHi"></span></div><div id="spans" role="group" aria-label="How far back"></div><p class="soft" id="histWhat"></p><p class="soft"><a href="https://www.pokeinvest.io" target="_blank" rel="noopener">Prices by PokeInvest</a></p></div></details>
   <div id="deal" class="panel">
     <div class="fact" id="qtyRow" hidden><span>How many</span><div class="step"><button id="less" aria-label="One less">−</button><span id="qty"></span><button id="more" aria-label="One more">+</button></div></div>
     <div class="fact"><label for="gradeBy">Graded</label><div class="grades"><select id="gradeBy"><option value="">Not graded</option><option>PSA</option><option>BGS</option><option>CGC</option><option>TAG</option><option>SGC</option><option>ACE</option></select><select id="gradeNo" aria-label="Grade" hidden></select></div></div>
-    <label class="fact" id="condRow"><span>Condition</span><select id="cond"><option>Near mint</option><option>Lightly played</option><option>Moderately played</option><option>Heavily played</option><option>Damaged</option></select></label>
     <label class="fact"><span>Set my own price <small>Used in place of the market price</small></span><input id="own" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
     <label class="fact"><span>What you paid <small>Or what the seller is asking</small></span><input id="paid" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+    <details id="condSet"><summary>Condition percentages</summary><p class="soft">What a card is worth next to a near mint one. Used for every card.</p>
+      <label class="fact"><span>Lightly played, %</span><input id="cpLP" inputmode="decimal" autocomplete="off"></label>
+      <label class="fact"><span>Moderately played, %</span><input id="cpMP" inputmode="decimal" autocomplete="off"></label>
+      <label class="fact"><span>Heavily played, %</span><input id="cpHP" inputmode="decimal" autocomplete="off"></label>
+      <label class="fact"><span>Damaged, %</span><input id="cpDMG" inputmode="decimal" autocomplete="off"></label>
+    </details>
     <details id="costs"><summary>Selling costs</summary>
       <label class="fact"><span>Selling fee, %</span><input id="fee" inputmode="decimal" autocomplete="off" placeholder="0"></label>
       <label class="fact"><span>Shipping you pay</span><input id="ship" inputmode="decimal" autocomplete="off" placeholder="0.00"></label></details>
     <p class="fact big" role="status"><span>Your profit</span><b id="profit"></b></p>
   </div>
-  <details id="keyBox" class="panel" hidden><summary><span>Automatic graded prices <small id="keyState"></small></span></summary>
-    <p class="soft">Graded prices come from PokeInvest. It’s free for 500 lookups a month, but it needs your own key. Tap Get a free key, enter your email, then paste the key here. If it isn’t on the screen, check your email. You only do this once on this phone.</p>
+  <details id="keyBox" class="panel" hidden><summary><span>Graded prices and graph <small id="keyState"></small></span></summary>
+    <p class="soft">Graded prices and the price graph come from PokeInvest. It’s free for 500 lookups a month, but it needs your own key. Tap Get a free key, enter your email, then paste the key here. If it isn’t on the screen, check your email. You only do this once on this phone.</p>
     <div class="links"><a href="https://www.pokeinvest.io/data-api/free?ref=developers" target="_blank" rel="noopener">Get a free key</a></div><div class="fld keyline"><input id="piKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key" aria-label="PokeInvest key"><button class="main" id="keySave">Use key</button></div>
     </details>
   <div class="about"><p class="soft" id="credit" hidden><a href="https://www.pokeinvest.io" target="_blank" rel="noopener">Prices by PokeInvest</a></p><p class="soft" id="note" role="status"></p><p class="soft" id="basis"></p></div>
@@ -137,5 +147,5 @@
   <button id="dlCancel">Cancel this deal</button>
   <div class="dock"><button class="main wide" id="dlGo"></button></div>
 </section>
-<script src="find.js"></script><script src="number.js"></script><script src="match.js"></script><script src="grade.js"></script><script src="ocr/tesseract.min.js" defer></script><script src="app.js" defer></script><script src="check.js" defer></script><script src="sell.js" defer></script><script src="tray.js" defer></script><script src="table.js" defer></script><script src="shows.js" defer></script>
+<script src="find.js"></script><script src="number.js"></script><script src="match.js"></script><script src="grade.js"></script><script src="ocr/tesseract.min.js" defer></script><script src="app.js" defer></script><script src="check.js" defer></script><script src="sell.js" defer></script><script src="tray.js" defer></script><script src="value.js" defer></script><script src="table.js" defer></script><script src="shows.js" defer></script>
 </body></html>

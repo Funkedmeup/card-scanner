@@ -254,19 +254,20 @@ const same2 = (c, g) => last && !last.away && (last.key === keyOf({ id: c.id, gr
 (async () => {
   try { await ready; } catch { hint('The card list didn’t load. Check your connection, then reopen the app.'); return; }
   const text = getCrew(); if (!quick) try { await text; } catch { hint('Card reading didn’t start. Check your connection, then reopen the app.'); return; } text.catch(() => {});
-  for (;;) try { // whatever goes wrong with one frame, the next one starts clean
+  let hops = 0; for (;;) try { // whatever goes wrong with one frame, the next one starts clean
     if (!live || open() || document.hidden) { await wait(200); continue; }
     const r = square(); if (!r) { await wait(150); continue; }
     if (wide) { await tableTurn(r); continue; }
     const old = last && !last.away ? last : looks || glimpses ? sight : null, was = epoch, f = await snap(r, old?.face?.ref), { id, at, face, v } = f; if (was !== epoch || !live || open()) { letGo(id); continue; } dim = f.dark; trace(at);
-    if (!face) { still = null; if (++missing > 1 && last) last.away = true; if (missing > 4) { asked = ''; if (looks || glimpses) unread(); hint(last && tray.length ? NEXT : IDLE); } await wait(60); continue; }
+    if (!face) { still = null; if (++missing > 1 && last) last.away = true; if (missing > 4) hops = 0; if (missing > 4) { asked = ''; if (looks || glimpses) unread(); hint(last && tray.length ? NEXT : IDLE); } await wait(60); continue; }
     missing = 0; const spot = at.at.flat(), moved = !still || spot.some((v, i) => Math.abs(v - still[i]) > .06); still = spot;
     // The card just added is still lying there: rest until it moves away or another one covers it. A card swapped halfway through starts afresh.
     if (old?.face) { if (v > .58) { old.off = 0; if (v > .7) old.face = face; if (old === last) { hint(NEXT); if (!last.probed && at.at[1][0] - at.at[0][0] < .5) { last.probed = true; if (await several(r)) continue; } if (last.label > 0 && !moved && !last.reading) { call('hold', { id }).catch(() => {}); checkLabel(id, at).finally(() => letGo(id)); } if (last.stamp > 0 && !moved && !last.marking) { call('hold', { id }).catch(() => {}); checkStamp(id, at).finally(() => letGo(id)); } await wait(110); continue; } } else if (++old.off < 2) { await wait(20); continue; } else if (old !== last) unread(); }
     if (!looks && !glimpses) { sight = { face, off: 0 }; hint('Reading…'); }
     if (quick) {
       const best = await glimpse(id, at), mine = epoch; if (!live || open()) continue;
-      if (glimpses > 3 && !proof?.card && mine === epoch && await several(r)) continue;
+      // Several cards? Counted apart from the glimpses: with more cards in view the outline hops from one to the next, and each hop starts those over.
+      if (++hops > (at.at[1][0] - at.at[0][0] < .46 ? 1 : 4) && !proof?.card && mine === epoch) { hops = 0; if (await several(r)) continue; }
       if (best && (!proof || proof.done || proof.s !== best.s) && !(best.sum < tried.get(best.s) + .5) && !(proof?.card && proof.s === best.s)) {
         const p = proof = { s: best.s, sum: best.sum, done: false }; (call('hold', { id }).catch(() => {}), prove(best, face, mine, busyRead ? null : call('bar', { id, at: at.at }).catch(() => null), id, at).finally(() => { call('loose', { id }).catch(() => {}); })).then(x => { p.done = true; if (mine === epoch) { if (!x?.card) tried.set(p.s, p.sum - (unsettled ? .3 : 0)); if (proof === p) p.card = x?.card || null; } }).catch(() => { p.done = true; if (mine === epoch) tried.set(p.s, p.sum); });
         await Promise.race([wait(120), (async () => { while (!p.done && mine === epoch) await wait(15); })()]);
@@ -431,6 +432,6 @@ $('shot').onchange = $('file').onchange = e => { const f = e.target.files[0]; e.
 base(); hint(IDLE); startCam(); getRates(); addEventListener('load', () => { drawTray(); catchUp(); }); addEventListener('online', () => catchUp());
 navigator.storage?.persist?.().catch(() => {});
 /* Picks up a new version by itself: looked for whenever the app comes back to the front. Cards, trays and deals are saved, so nothing is lost. */
-const VERSION = 'scanner-23';
+const VERSION = 'scanner-24';
 document.addEventListener('visibilitychange', async () => { if (document.hidden || open()) return; try { const v = (await (await fetch('sw.js', { cache: 'no-store' })).text()).match(/const V = '([^']+)'/)?.[1]; if (v && v !== VERSION && !open() && sessionStorage.getItem('updated') !== v) { sessionStorage.setItem('updated', v); saveTray(); location.reload(); } } catch {} });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

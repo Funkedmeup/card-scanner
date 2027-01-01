@@ -160,7 +160,7 @@ async function prove(best, view, mine, bar) {
   const one = await Promise.race([byPicture.then(c => c || byName), byName.then(c => c || byPicture)]); return { card: one };
 }
 function land(c, g, face, shot, at) { // into the tray, and look for a grading label while the card is still there
-  guesses = Match.near(c); const mine = shot, q = at?.at; add(c, g, face); trace(null); if (last && !g) last.label = 3; unread();
+  guesses = Match.near(c); const mine = shot, q = at?.at; add(c, g, face); trace(null); if (last && !g) { last.label = 3; if (mine && at) checkLabel(mine, at, true); } unread();
   if (mine && q) setTimeout(() => { try { const n = mine.width, src = mine.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, n, n), w = 720, h = 1006, d = new Uint8ClampedArray(w * h * 4); Find.flatten(src, Find.part(q.map(p => [p[0] * n, p[1] * n]), -.02, -.02, 1.02, 1.02), w, h, d); keepShot(c.id, picture({ data: d, width: w, height: h })); } catch {} mine.width = 0; }, 350);
 }
 const refused = new Map(); // cards taken back moments ago
@@ -169,14 +169,16 @@ async function recheck(entry, c, view) {
   refused.set(c.id, performance.now()); tray = tray.filter(x => x !== entry); saveTray(); drawTray(); $('toast').hidden = true; if (last?.entry === entry) { last = null; unread(); }
 }
 /* A graded card is priced by its grade, so the space above a card just added is checked for a label. */
-async function checkLabel(shot, at) {
-  const l = last; if (!l?.entry || !(l.label > 0) || l.reading) return false; l.reading = true; l.label--;
+async function checkLabel(shot, at, hold) { // hold: the picture is still needed afterwards
+  const l = last; if (!(l?.entry || l?.twin) || !(l.label > 0) || l.reading) return false; l.reading = true; l.label--;
   try {
-    const n = shot.width, src = shot.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, n, n), q = at.at.map(p => [p[0] * n, p[1] * n]), box = [q, Find.part(q, 0, .1, 1, 1)]; if (Find.busy(src, q) < .045 && l.label < 2) { l.label = 0; return false; }
-    const t = (await readers[1](Grade.strip(src, box[0]))).lines, g = Grade.parse(t), c = l.entry; if (last !== l || !tray.includes(c) || c.grade || c.own) return true;
+    const n = shot.width, src = shot.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, n, n), q = at.at.map(p => [p[0] * n, p[1] * n]), rough = Find.busy(src, q) > .045, above = rough && l.label === 2; if (!rough && l.label < 2) { l.label = 0; return false; }
+    const t = (await readers[1](Grade.strip(src, q, above))).lines, g = Grade.parse(t), c = l.entry; if (last !== l) return true;
+    if (!c) { if (g?.sure || (g && !l.label)) { const was = l.twin; l.label = 0; add(Match.get(was.id), { by: g.by, score: g.sure ? g.score : '', cert: g.cert }, l.face); } else if (!g && !Grade.hints(t) && l.label < 2) l.label = 0; return true; } // the same card is in the tray ungraded: this one is a slab of its own
+    if (!tray.includes(c) || c.grade || c.own) return true;
     if (Grade.hints(t) && Grade.japanese(t)) { tray = tray.filter(x => x !== c); saveTray(); drawTray(); hint('Japanese card. This app only has English cards so far'); l.label = 0; }
     else if (g?.sure || (g && !l.label)) { c.grade = { by: g.by, score: g.sure ? g.score : '', cert: g.cert }; l.key = keyOf(c); l.label = 0; toast(c, '', 'Undo', () => drop(c)); fill(c); } else if (!g && !Grade.hints(t) && l.label < 2) l.label = 0;
-  } catch {} finally { l.reading = false; shot.width = 0; } return true;
+  } catch {} finally { l.reading = false; if (!hold) shot.width = 0; } return true;
 }
 /* The slow reader's verdict on the whole card. */
 async function study(shot, at, face) {

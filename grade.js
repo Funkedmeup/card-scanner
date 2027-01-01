@@ -22,7 +22,7 @@ const Grade = (() => {
   const hints = t => /P[O0]K[EÉ]M[O0]N\s*(JPN|JAP|S[WV]|GAME|XY|SM|\d|#)|GEM\s*M|\bPSA\b|\bCGC\b|BECKETT|(199\d|20[0-3]\d)\s*P[O0]K/i.test(t);
   const japanese = t => /\b(JPN|JAPAN(ESE)?)\b|JPN\./i.test(t);
   // The label is above the card, or near the top when the whole slab was outlined, so this covers both.
-  const strip = (src, q) => { const W = 900, H = 660, d = new Uint8ClampedArray(W * H * 4); Find.flatten(src, Find.part(q, -.08, -.4, 1.08, .24), W, H, d); Find.even(d, W, H, 30); return { data: d, width: W, height: H }; };
+  const strip = (src, q, above) => { const W = 900, H = above ? 402 : 660, d = new Uint8ClampedArray(W * H * 4); Find.flatten(src, Find.part(q, -.08, -.4, 1.08, above ? -.01 : .24), W, H, d); Find.even(d, W, H, 30); return { data: d, width: W, height: H }; };
   return { COMPANIES, CHOICES, parse, hints, japanese, strip, name: g => g ? `${g.by} ${g.score}`.trim() : '' };
 })();
 if (typeof module !== 'undefined') module.exports = Grade;

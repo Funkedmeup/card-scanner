@@ -7,7 +7,7 @@ const cards = n => `${n} ${n === 1 ? 'card' : 'cards'}`;
 function add(c, grade, face, made) {
   const key = keyOf({ id: c.id, grade }), had = tray.find(x => x !== made && keyOf(x) === key); last = { key, any: c.key || Match.get(c.id)?.key, face, away: false, off: 0 };
   if (had && made) { had.qty = (had.qty || 1) + 1; keep(had); return toast(had, `Now ${had.qty} of ${had.name}`, 'Undo', () => { had.qty--; keep(had); }); }
-  if (had) { navigator.vibrate?.(20); return toast(had, `${had.name} is already in the tray`, 'Add another', () => { had.qty = (had.qty || 1) + 1; keep(had); }); }
+  if (had) { last.twin = c; navigator.vibrate?.(20); return toast(had, `${had.name} is already in the tray`, 'Add another', () => { had.qty = (had.qty || 1) + 1; keep(had); }); }
   const n = made || { id: c.id, name: c.name, set: c.set, num: c.num, total: c.total, kind: 0, ...(grade ? { grade } : {}) }; n.uid = uid(); n.qty = made?.qty || 1;
   last.entry = n; tray.unshift(n); saveTray(); drawTray(true); navigator.vibrate?.(40); toast(n, '', 'Undo', () => { tray = tray.filter(x => x !== n); saveTray(); drawTray(); if (last?.key === key) last.away = true; }); fill(n);
 }
